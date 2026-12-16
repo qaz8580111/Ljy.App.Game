@@ -1,12 +1,12 @@
 # 佳游 · Flutter 离线游戏大厅
 
-首期版本 `v0.0.1+1`（iOS 版本 `0.0.1`，构建号 `1`），交付文件名 `LjyAppGame.ipa`。仅包含大厅和两个架构验证模块，不包含账号、联网、支付或正式游戏。
+当前版本 `v1.0.1+2`（iOS 版本 `1.0.1`，构建号 `2`），交付文件名 `LjyAppGame.ipa`。包含离线大厅和《我会整理》，不包含账号、联网或支付。
 
 ## 工程结构
 
 - `lib/main.dart`：启动入口；`lib/app/`：宿主装配、路由、大厅、会话调度和平台存档。
 - `packages/game_core`：模块、清单、会话、取消和存档契约；`packages/game_ui`：共用 UI。
-- `packages/game_demo_counter`、`packages/game_demo_canvas`：独立验证模块。
+- `packages/game_tidy`：《我会整理》。每局抽取儿童房、厨房或书房，打散 6–8 件物品，以拖拽归类；进度保存在本机，可继续整理或另开新局。
 
 依赖方向：`宿主 → 模块与基础层`；`模块 → 基础层`；模块之间不互相导入。启动只读静态清单；游戏进入 `/play/:gameId` 后才创建会话。游戏与宿主共享进程，不是安全沙箱。iOS 端游戏代码随 App 静态发布，懒初始化不代表按需下载。
 
@@ -38,7 +38,7 @@ flutter test
 
 ### GitHub Actions：无签名 IPA
 
-沿用 `Ljy.App.Tool` 的方式：将工程和 workflow 提交并推送、设置 `IOS_BUILD_CONFIG_JSON` 后，在 GitHub Actions 选择 **Build unsigned iOS IPA → Run workflow**，或推送与应用版本一致的标签 `v0.0.1+1`。工作流不需要 Apple 签名凭证。
+沿用 `Ljy.App.Tool` 的方式：将工程和 workflow 提交并推送、设置 `IOS_BUILD_CONFIG_JSON` 后，在 GitHub Actions 选择 **Build unsigned iOS IPA → Run workflow**，或推送与应用版本一致的标签 `v1.0.1+2`。工作流不需要 Apple 签名凭证。
 
 工作流运行 Flutter 检查、编译 iOS 模拟器版本，再用 Xcode 编译无签名 Release 设备版。成功后从该次运行的 **Artifacts → LjyAppGame-unsigned-ipa** 下载并解压，得到 `LjyAppGame.ipa`。运行摘要记录包体字节数及最大压缩条目，dSYM 如有生成则单独上传。
 
@@ -51,7 +51,7 @@ flutter test
 ```sh
 flutter pub get
 flutter build ios --simulator
-flutter build ipa --release --build-name=0.0.1 --build-number=1
+flutter build ipa --release --build-name=1.0.1 --build-number=2
 ```
 
 使用 Xcode 或 `--export-options-plist` 选择与分发渠道、签名匹配的导出配置。导出后将 `build/ios/ipa/` 中的 IPA 文件命名为 `LjyAppGame.ipa`，不修改包内内容。通过 TestFlight 或 App Store 正常分发；如需 Ad Hoc，使用对应描述文件与设备名单。不要为离线模块添加无关权限或后台模式。

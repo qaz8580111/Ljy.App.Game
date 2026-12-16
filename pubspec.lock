@@ -143,17 +143,10 @@ packages:
       relative: true
     source: path
     version: "0.0.0"
-  game_demo_canvas:
+  game_tidy:
     dependency: "direct main"
     description:
-      path: "packages/game_demo_canvas"
-      relative: true
-    source: path
-    version: "0.0.0"
-  game_demo_counter:
-    dependency: "direct main"
-    description:
-      path: "packages/game_demo_counter"
+      path: "packages/game_tidy"
       relative: true
     source: path
     version: "0.0.0"

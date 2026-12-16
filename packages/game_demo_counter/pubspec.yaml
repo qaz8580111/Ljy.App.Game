@@ -1,9 +1,0 @@
-name: game_demo_counter
-publish_to: none
-environment:
-  sdk: ^3.14.2
-dependencies:
-  flutter:
-    sdk: flutter
-  game_core:
-    path: ../game_core

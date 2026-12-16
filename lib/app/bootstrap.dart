@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:game_demo_canvas/game_demo_canvas.dart';
-import 'package:game_demo_counter/game_demo_counter.dart';
+import 'package:game_tidy/game_tidy.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app.dart';
@@ -12,7 +11,7 @@ import 'platform/game_store_impl.dart';
 void bootstrap() {
   WidgetsFlutterBinding.ensureInitialized();
   final data = LocalGameData(SharedPreferencesAsync());
-  final registry = GameRegistry(const [CounterModule(), CanvasModule()]);
+  final registry = GameRegistry(const [TidyModule()]);
   final coordinator = GameSessionCoordinator(
     storeFor: data.forGame,
     log: debugPrint,
