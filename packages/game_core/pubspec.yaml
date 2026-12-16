@@ -1,0 +1,7 @@
+name: game_core
+publish_to: none
+environment:
+  sdk: ^3.14.2
+dependencies:
+  flutter:
+    sdk: flutter

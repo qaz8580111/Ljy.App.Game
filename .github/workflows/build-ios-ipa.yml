@@ -1,0 +1,140 @@
+name: Build unsigned iOS IPA
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15-intel
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.50.2
+          channel: stable
+          cache: true
+
+      - name: Resolve dependencies and test
+        run: |
+          flutter pub get
+          flutter analyze --no-pub --no-fatal-infos
+          flutter test --no-pub
+
+      - name: Build iOS with build configuration
+        env:
+          IOS_BUILD_CONFIG_JSON: ${{ secrets.IOS_BUILD_CONFIG_JSON }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import subprocess
+          import tempfile
+          from pathlib import Path
+
+          raw = os.environ.pop('IOS_BUILD_CONFIG_JSON', '')
+          if not raw.strip():
+              raise SystemExit('::error::请设置 Actions Secret IOS_BUILD_CONFIG_JSON；没有配置字段时填入 {}')
+          try:
+              config = json.loads(raw)
+          except ValueError:
+              raise SystemExit('::error::IOS_BUILD_CONFIG_JSON 必须是有效 JSON') from None
+          if not isinstance(config, dict) or any(
+              not key.strip() or not isinstance(value, str)
+              for key, value in config.items()
+          ):
+              raise SystemExit('::error::IOS_BUILD_CONFIG_JSON 必须是以非空字段名和字符串值组成的 JSON 对象')
+
+          def run_build(label, command):
+              print(label, flush=True)
+              # 非空配置可能出现在 Xcode 日志中（包括 Base64 编码值）。
+              output = subprocess.DEVNULL if config else None
+              result = subprocess.run(command, stdout=output, stderr=output)
+              if result.returncode:
+                  raise SystemExit(f'::error::{label}失败（退出码 {result.returncode}）；有配置时请在本地复现查看详细日志')
+
+          with tempfile.TemporaryDirectory(dir=os.environ['RUNNER_TEMP']) as directory:
+              path = Path(directory) / 'config.local.json'
+              path.write_text(json.dumps(config), encoding='utf-8')
+              define = f'--dart-define-from-file={path}'
+              run_build('构建 iOS 模拟器版', ['flutter', 'build', 'ios', '--simulator', '--no-pub', define])
+              run_build('生成 Release 工程配置', [
+                  'flutter', 'build', 'ios', '--release', '--config-only', '--no-codesign', '--no-pub', define,
+              ])
+              run_build('构建无签名 Release 设备版', [
+                  'xcodebuild', '-workspace', 'ios/Runner.xcworkspace', '-scheme', 'Runner',
+                  '-configuration', 'Release', '-sdk', 'iphoneos', '-destination', 'generic/platform=iOS',
+                  '-derivedDataPath', 'build/ios_ci', 'CODE_SIGNING_ALLOWED=NO',
+                  'CODE_SIGNING_REQUIRED=NO', 'CODE_SIGN_IDENTITY=', 'PROVISIONING_PROFILE_SPECIFIER=', 'build',
+              ])
+          PY
+
+      - name: Package and verify unsigned IPA
+        env:
+          RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+        run: |
+          set -euo pipefail
+          app_dir="$PWD/build/ios_ci/Build/Products/Release-iphoneos/Runner.app"
+          stage="$(mktemp -d "$RUNNER_TEMP/ljy-ipa.XXXXXX")"
+          mkdir -p "$stage/Payload" build/ipa
+          ditto "$app_dir" "$stage/Payload/Runner.app"
+          ipa="$PWD/build/ipa/LjyAppGame.ipa"
+          (cd "$stage" && zip -9qry "$ipa" Payload)
+          unzip -tq "$ipa"
+          python3 - "$ipa" <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import os
+          import plistlib
+          import re
+          import sys
+          from pathlib import Path
+          from zipfile import ZipFile
+
+          ipa = Path(sys.argv[1])
+          version = re.search(r'^version:\s+(\S+)\s*$', Path('pubspec.yaml').read_text(encoding='utf-8'), re.M)[1]
+          build_name, build_number = version.split('+')
+          tag = os.environ['RELEASE_TAG']
+          if tag and tag != f'v{version}':
+              raise SystemExit(f'标签 {tag} 与 pubspec 版本 v{version} 不一致')
+          with ZipFile(ipa) as archive:
+              info = plistlib.loads(archive.read('Payload/Runner.app/Info.plist'))
+              expected = {
+                  'CFBundleDisplayName': '佳游',
+                  'CFBundleShortVersionString': build_name,
+                  'CFBundleVersion': build_number,
+              }
+              for key, value in expected.items():
+                  if info.get(key) != value:
+                      raise SystemExit(f'{key} 不匹配：期望 {value!r}，实际 {info.get(key)!r}')
+              files = [entry for entry in archive.infolist() if not entry.is_dir()]
+          print(f'### 佳游 v{version} · 无签名 IPA')
+          print(f'- 文件：`{ipa.name}`')
+          print(f'- IPA：{ipa.stat().st_size:,} 字节')
+          print(f'- 解压总计：{sum(f.file_size for f in files):,} 字节')
+          print('\n| 最大压缩条目 | 解压后字节 | 压缩后字节 |')
+          print('| --- | ---: | ---: |')
+          for entry in sorted(files, key=lambda item: item.compress_size, reverse=True)[:10]:
+              print(f'| `{entry.filename}` | {entry.file_size:,} | {entry.compress_size:,} |')
+          PY
+
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: LjyAppGame-unsigned-ipa
+          path: build/ipa/LjyAppGame.ipa
+          if-no-files-found: error
+
+      - name: Upload dSYM separately
+        uses: actions/upload-artifact@v4
+        with:
+          name: LjyAppGame-dsym
+          path: build/ios_ci/Build/Products/Release-iphoneos/*.dSYM
+          if-no-files-found: warn

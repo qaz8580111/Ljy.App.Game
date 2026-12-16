@@ -1,0 +1,7 @@
+name: game_ui
+publish_to: none
+environment:
+  sdk: ^3.14.2
+dependencies:
+  flutter:
+    sdk: flutter

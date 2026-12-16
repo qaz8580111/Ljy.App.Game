@@ -1,0 +1,31 @@
+name: ljy_app_game
+description: 佳游离线游戏大厅
+publish_to: none
+version: 0.0.1+1
+
+environment:
+  sdk: ^3.14.2
+
+dependencies:
+  flutter:
+    sdk: flutter
+  game_core:
+    path: packages/game_core
+  game_ui:
+    path: packages/game_ui
+  game_demo_counter:
+    path: packages/game_demo_counter
+  game_demo_canvas:
+    path: packages/game_demo_canvas
+  go_router: ^17.0.0
+  shared_preferences: ^2.5.4
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  analyzer: ^10.0.0
+  yaml: ^3.1.3
+
+flutter:
+  uses-material-design: true
