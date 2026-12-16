@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
 
@@ -17,8 +18,8 @@ class TidyState extends ChangeNotifier {
   final Random random;
   final VoidCallback onChanged;
   bool active = false;
+  bool reviewing = false;
   int dragGeneration = 0;
-  String? feedback;
 
   void setActive(bool value) {
     if (active == value) return;
@@ -28,36 +29,34 @@ class TidyState extends ChangeNotifier {
   }
 
   void continueRound() {
-    if (!active) return;
     askToContinue = false;
+    reviewing = false;
     notifyListeners();
   }
 
   void newRound() {
-    round = Round.generate(random, previous: round.room);
+    round = Round.generate(random);
     askToContinue = false;
+    reviewing = false;
     dragGeneration++;
-    feedback = null;
     onChanged();
     notifyListeners();
   }
 
-  bool canDrop(String item, int generation) =>
-      active &&
-      !askToContinue &&
-      generation == dragGeneration &&
-      round.slots.contains(item) &&
-      !round.placed.containsKey(item);
+  void finish() {
+    if (!active) return;
+    dragGeneration++;
+    reviewing = true;
+    notifyListeners();
+  }
 
-  void drop(String item, int generation, int bin) {
-    if (!canDrop(item, generation)) return;
-    if (round.room.accepts(item, bin)) {
-      round.placed[item] = bin;
-      feedback = '$item归位了！';
-      onChanged();
-    } else {
-      feedback = '$item不放这里，再试试看。';
-    }
+  bool canMove(int generation) =>
+      active && !askToContinue && !reviewing && generation == dragGeneration;
+
+  void move(String id, Offset position, int generation) {
+    if (!canMove(generation)) return;
+    round.move(id, position);
+    onChanged();
     notifyListeners();
   }
 }

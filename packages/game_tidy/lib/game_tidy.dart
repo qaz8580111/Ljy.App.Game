@@ -16,7 +16,7 @@ final class TidyModule implements GameModule {
   GameManifest get manifest => const GameManifest(
     id: 'tidy',
     title: '我会整理',
-    description: '走进随机房间，把散落的物品送回合适的位置。',
+    description: '在卡通儿童房自由摆放物品，整理完再看看得分。',
     category: '生活启蒙',
     order: 1,
   );
@@ -45,11 +45,9 @@ final class _TidySession extends GameSession {
         context.log('整理游戏存档格式无效，将开启新局。');
       }
     }
-    final canContinue = restored != null && !restored.complete;
+    final canContinue = restored != null;
     _state = TidyState(
-      round: canContinue
-          ? restored
-          : Round.generate(_random, previous: restored?.room),
+      round: restored ?? Round.generate(_random),
       askToContinue: canContinue,
       random: _random,
       onChanged: () => unawaited(save()),

@@ -13,15 +13,15 @@ import 'package:ljy_app_game/app/catalog/catalog_view_model.dart';
 void main() {
   testWidgets('我会整理：拖拽判定、续玩、完成与随机新局', (tester) async {
     final store = _MemoryStore();
-    const items = ['积木', '玩具车', '袜子', '上衣', '绘本', '故事书'];
-    const bins = ['玩具箱', '玩具箱', '衣篮', '衣篮', '书架', '书架'];
+    const ids = ['blocks', 'car', 'socks', 'shirt', 'picturebook', 'storybook'];
     await store.write(
       'round',
       jsonEncode({
-        'schemaVersion': 1,
+        'schemaVersion': 2,
         'room': 'bedroom',
-        'slots': [...items, null, null, null],
-        'placed': <String, int>{},
+        'positions': [
+          for (var i = 0; i < ids.length; i++) [ids[i], 0.15 + i * 0.14, 0.78],
+        ],
       }),
     );
     final registry = GameRegistry(const [TidyModule()]);
@@ -50,9 +50,12 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    Future<void> drag(String item, String bin) async {
-      final start = tester.getCenter(find.text(item));
-      final end = tester.getCenter(find.text(bin));
+    Finder item(String id) => find.byKey(ValueKey('tidy-item-$id'));
+    Future<void> drag(String id, Offset point) async {
+      final room = tester.getRect(find.byKey(const ValueKey('tidy-room')));
+      final end =
+          room.topLeft + Offset(room.width * point.dx, room.height * point.dy);
+      final start = tester.getCenter(item(id));
       final gesture = await tester.startGesture(start);
       await gesture.moveTo(Offset.lerp(start, end, 0.35)!);
       await tester.pump();
@@ -64,30 +67,33 @@ void main() {
 
     await tap(play);
     await tap(find.text('继续整理'));
-    await drag('积木', '衣篮');
-    expect(find.text('积木不放这里，再试试看。'), findsOneWidget);
-    expect(find.text('积木'), findsOneWidget);
-    await drag('积木', '玩具箱');
-    expect(find.text('积木'), findsNothing);
-    expect(find.text('儿童房  ·  1/6'), findsOneWidget);
+    await drag('blocks', const Offset(0.50, 0.30));
+    final misplaced = tester.getCenter(item('blocks'));
+    expect(find.textContaining('整理得分'), findsNothing);
+    await tap(find.text('整理好了'));
+    expect(find.text('整理得分：0 分'), findsOneWidget);
+    await tap(find.text('继续整理'));
+    expect(
+      (tester.getCenter(item('blocks')) - misplaced).distance,
+      lessThan(0.1),
+    );
     await tap(find.byType(BackButtonIcon));
     await tap(play);
-    expect(find.text('上次整理到：儿童房 1/6'), findsOneWidget);
     await tap(find.text('继续整理'));
-    expect(find.text('积木'), findsNothing);
-    for (var i = 1; i < items.length; i++) {
-      await drag(items[i], bins[i]);
-    }
-    expect(find.text('整理完成！每件物品都回家了。'), findsOneWidget);
+    expect(
+      (tester.getCenter(item('blocks')) - misplaced).distance,
+      lessThan(0.1),
+    );
+    await drag('blocks', const Offset(0.82, 0.46));
+    await tap(find.text('整理好了'));
+    expect(find.text('整理得分：17 分'), findsOneWidget);
+    expect(find.text('积木：放得合适'), findsOneWidget);
     await tap(find.text('再玩一局'));
+    await tap(find.widgetWithText(FilledButton, '开始新局'));
     final saved =
         jsonDecode((await store.read('round'))!) as Map<String, dynamic>;
-    expect(saved['room'], isNot('bedroom'));
-    expect(saved['placed'], isEmpty);
-    expect(
-      (saved['slots'] as List).whereType<String>().length,
-      inInclusiveRange(6, 8),
-    );
+    expect(saved['room'], 'bedroom');
+    expect((saved['positions'] as List).length, inInclusiveRange(6, 8));
     await tap(find.byType(BackButtonIcon));
     await tester.pumpWidget(const SizedBox.shrink());
   });
