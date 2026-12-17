@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 
+import 'rules.dart';
+
 class RoomArt extends StatelessWidget {
   const RoomArt({super.key});
 
@@ -119,12 +121,6 @@ class _RoomPainter extends CustomPainter {
 
   final _RoomKind kind;
 
-  static const _bookTop = Rect.fromLTRB(36, 115, 174, 155);
-  static const _bookBottom = Rect.fromLTRB(36, 182, 174, 222);
-  static const _wardrobeTop = Rect.fromLTRB(223, 115, 365, 160);
-  static const _wardrobeBottom = Rect.fromLTRB(223, 181, 365, 226);
-  static const _chest = Rect.fromLTRB(425, 195, 565, 250);
-
   @override
   void paint(Canvas canvas, Size size) {
     canvas.save();
@@ -134,19 +130,28 @@ class _RoomPainter extends CustomPainter {
     _background(a);
     switch (kind) {
       case _RoomKind.bedroom:
-        _bookshelf(a);
-        _wardrobe(a);
-        _toyChest(a);
+        _enlarge(a, leftFurniture, () => _bookshelf(a));
+        _enlarge(a, middleFurniture, () => _wardrobe(a));
+        _enlarge(a, rightFurniture, () => _toyChest(a));
       case _RoomKind.kitchen:
-        _dishRack(a);
-        _produceRack(a);
-        _cookwareCabinet(a);
+        _enlarge(a, leftFurniture, () => _dishRack(a));
+        _enlarge(a, middleFurniture, () => _produceRack(a));
+        _enlarge(a, rightFurniture, () => _cookwareCabinet(a));
       case _RoomKind.study:
-        _bookshelf(a, stationery: true);
-        _wardrobe(a, books: true);
-        _documentBox(a);
+        _enlarge(a, leftFurniture, () => _bookshelf(a, stationery: true));
+        _enlarge(a, middleFurniture, () => _wardrobe(a, books: true));
+        _enlarge(a, rightFurniture, () => _documentBox(a));
     }
     canvas.restore();
+  }
+
+  void _enlarge(_Art a, FurnitureGeometry geometry, VoidCallback draw) {
+    a.canvas.save();
+    a.canvas.translate(geometry.pivot.dx, geometry.pivot.dy);
+    a.canvas.scale(geometry.sx, geometry.sy);
+    a.canvas.translate(-geometry.pivot.dx, -geometry.pivot.dy);
+    draw();
+    a.canvas.restore();
   }
 
   void _background(_Art a) {
@@ -304,7 +309,7 @@ class _RoomPainter extends CustomPainter {
       edge: edge,
     );
     a.line(30, 100, 179, 100, _cream, 2);
-    for (final rect in [_bookTop, _bookBottom]) {
+    for (final rect in [bookTop, bookBottom]) {
       a.box(rect.inflate(1.5), edge);
       _opening(
         a,
@@ -371,7 +376,7 @@ class _RoomPainter extends CustomPainter {
       const Color(0xFF69B3AB),
       radius: 11,
     );
-    for (final rect in [_wardrobeTop, _wardrobeBottom]) {
+    for (final rect in [wardrobeTop, wardrobeBottom]) {
       a.box(rect.inflate(1.5), edge);
       _opening(
         a,
@@ -477,15 +482,15 @@ class _RoomPainter extends CustomPainter {
       const Color(0xFFFFC4B7),
       edge: edge,
     );
-    a.box(_chest.inflate(1.5), edge);
+    a.box(chest.inflate(1.5), edge);
     _opening(
       a,
-      _chest,
+      chest,
       const Color(0xFFA96079),
       const Color(0xFFC67D91),
       const Color(0xFFEB9EA7),
     );
-    _chestToys(a);
+    chestToys(a);
     a.rounded(
       const Rect.fromLTRB(420, 252, 570, 262),
       4,
@@ -494,7 +499,7 @@ class _RoomPainter extends CustomPainter {
     a.rounded(const Rect.fromLTRB(484, 254, 506, 259), 2.5, edge);
   }
 
-  void _chestToys(_Art a) {
+  void chestToys(_Art a) {
     const fur = Color(0xFFBD957D);
     const muzzle = Color(0xFFD8B69A);
     const face = Color(0xFF79595B);
@@ -540,7 +545,7 @@ class _RoomPainter extends CustomPainter {
       radius: 10,
     );
     a.rounded(const Rect.fromLTRB(21, 96, 189, 109), 6, _white, edge: edge);
-    for (final rect in [_bookTop, _bookBottom]) {
+    for (final rect in [bookTop, bookBottom]) {
       a.box(rect.inflate(1.5), edge);
       _opening(
         a,
@@ -577,7 +582,7 @@ class _RoomPainter extends CustomPainter {
       edge: edge,
     );
     a.line(218, 96, 370, 96, _cream, 2);
-    for (final rect in [_wardrobeTop, _wardrobeBottom]) {
+    for (final rect in [wardrobeTop, wardrobeBottom]) {
       a.box(rect.inflate(1.5), edge);
       _opening(
         a,
@@ -586,7 +591,7 @@ class _RoomPainter extends CustomPainter {
         const Color(0xFFCBA077),
         const Color(0xFFFFD397),
       );
-      if (rect == _wardrobeTop) {
+      if (rect == wardrobeTop) {
         _sample(a, 'apple', 250, 153, .67);
         _sample(a, 'pear', 270, 153, .72);
       } else {
@@ -630,10 +635,10 @@ class _RoomPainter extends CustomPainter {
       );
       a.rounded(Rect.fromLTWH(x + 27, 176, 14, 3), 1.5, edge);
     }
-    a.box(_chest.inflate(1.5), edge);
+    a.box(chest.inflate(1.5), edge);
     _opening(
       a,
-      _chest,
+      chest,
       const Color(0xFF5C8780),
       const Color(0xFF83B2A5),
       const Color(0xFFADDDC4),
@@ -654,10 +659,10 @@ class _RoomPainter extends CustomPainter {
     );
     a.rounded(const Rect.fromLTRB(411, 168, 579, 185), 6, _violet, edge: edge);
     a.line(425, 173, 565, 173, _cream, 2);
-    a.box(_chest.inflate(1.5), edge);
+    a.box(chest.inflate(1.5), edge);
     _opening(
       a,
-      _chest,
+      chest,
       const Color(0xFF82719E),
       const Color(0xFFA293BD),
       const Color(0xFFD8C9EB),

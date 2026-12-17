@@ -34,6 +34,222 @@ class _TidyPageState extends State<TidyPage> {
   ({String id, int generation, Offset grab, Offset center})? _drag;
   Size? _viewport;
 
+  bool _started = false;
+  bool _canResume = false;
+  Room _selectedRoom = Room.bedroom;
+  Difficulty _selectedDifficulty = Difficulty.standard;
+
+  static Widget _art(Room room) => switch (room) {
+    Room.bedroom => const RoomArt(),
+    Room.kitchen => const KitchenArt(),
+    Room.study => const StudyArt(),
+  };
+
+  void _openStart(TidyState state) => setState(() {
+    _selectedRoom = state.round.room;
+    _selectedDifficulty = state.round.difficulty;
+    _canResume = true;
+    _drag = null;
+    _started = false;
+  });
+
+  void _start(TidyState state) {
+    if (!_canResume ||
+        _selectedRoom != state.round.room ||
+        _selectedDifficulty != state.round.difficulty ||
+        state.reviewing) {
+      state.newRound(room: _selectedRoom, difficulty: _selectedDifficulty);
+    }
+    setState(() => _started = true);
+  }
+
+  Widget _startPage(TidyState state) => LayoutBuilder(
+    builder: (context, bounds) => SingleChildScrollView(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 760),
+          child: Column(
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  _sprite('blocks'),
+                  Flexible(
+                    child: Text(
+                      '我会整理',
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  const Icon(Icons.star_rounded, color: Color(0xffae6200)),
+                  Text('${state.stars} 星'),
+                ],
+              ),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (final room in Room.values)
+                    Expanded(
+                      child: _choice(
+                        key: ValueKey('tidy-select-${room.name}'),
+                        label: room.label,
+                        hint: state.isRoomUnlocked(room)
+                            ? null
+                            : '${room.cost} 星',
+                        selected: room == _selectedRoom,
+                        onTap: state.active && state.isRoomUnlocked(room)
+                            ? () => setState(() => _selectedRoom = room)
+                            : null,
+                        picture: _art(room),
+                        height: bounds.maxHeight < 340 ? 64 : 100,
+                      ),
+                    ),
+                ],
+              ),
+              Row(
+                children: [
+                  for (final difficulty in Difficulty.values)
+                    Expanded(
+                      child: _choice(
+                        key: ValueKey('tidy-select-${difficulty.name}'),
+                        label:
+                            '${difficulty.label} ${difficulty.minItems}–${difficulty.maxItems} 件',
+                        hint:
+                            difficulty == Difficulty.advanced &&
+                                !state.advancedUnlocked
+                            ? '标准档放对 75%'
+                            : null,
+                        selected: difficulty == _selectedDifficulty,
+                        onTap:
+                            state.active &&
+                                (difficulty == Difficulty.standard ||
+                                    state.advancedUnlocked)
+                            ? () => setState(
+                                () => _selectedDifficulty = difficulty,
+                              )
+                            : null,
+                        picture: ColoredBox(
+                          color: const Color(0xffffe9ad),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Row(
+                              children: [
+                                for (final id in [
+                                  'car',
+                                  'ball',
+                                  if (difficulty == Difficulty.advanced) ...[
+                                    'puzzle',
+                                    'blocks',
+                                    'shirt',
+                                  ],
+                                ])
+                                  _sprite(id),
+                              ],
+                            ),
+                          ),
+                        ),
+                        height: 36,
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              FilledButton.icon(
+                key: const ValueKey('tidy-start'),
+                onPressed: state.active ? () => _start(state) : null,
+                icon: const Icon(Icons.play_arrow_rounded, size: 30),
+                label: const Text('开始游戏'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+
+  Widget _choice({
+    required Key key,
+    required String label,
+    required String? hint,
+    required bool selected,
+    required VoidCallback? onTap,
+    required Widget picture,
+    required double height,
+  }) => Padding(
+    padding: const EdgeInsets.all(3),
+    child: Semantics(
+      selected: selected,
+      child: Material(
+        color: selected ? const Color(0xffffdfa0) : const Color(0xfffffcf4),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(
+            color: selected ? const Color(0xff994a16) : const Color(0xffe2cbb3),
+            width: 2,
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          key: key,
+          onTap: onTap,
+          child: Column(
+            children: [
+              SizedBox(
+                height: height,
+                width: double.infinity,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    if (hint == null)
+                      picture
+                    else
+                      ColorFiltered(
+                        colorFilter: const ColorFilter.mode(
+                          Color(0xffadadad),
+                          BlendMode.saturation,
+                        ),
+                        child: picture,
+                      ),
+                    if (hint != null)
+                      const Align(
+                        child: CircleAvatar(
+                          radius: 14,
+                          backgroundColor: Color(0xff51485a),
+                          child: Icon(
+                            Icons.lock_rounded,
+                            size: 16,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                    if (selected)
+                      const Positioned(
+                        top: 4,
+                        right: 4,
+                        child: Icon(
+                          Icons.check_circle,
+                          color: Color(0xff176044),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 3, horizontal: 2),
+                child: Text(
+                  hint == null ? label : '$label · $hint',
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.labelMedium,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+
   Future<void> _newRound({Room? room, Difficulty? difficulty}) async {
     final state = widget.state;
     if (!state.active) return;
@@ -117,39 +333,38 @@ class _TidyPageState extends State<TidyPage> {
       final state = widget.state;
       return ColoredBox(
         color: const Color(0xfffff4df),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-          child: state.reviewing
-              ? Center(child: SingleChildScrollView(child: _results(state)))
-              : Column(
-                  children: [
-                    Text(
-                      '${state.round.room.label} · ${state.stars} 星\n小任务：把${categoryLabels[state.round.task]}都收好',
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(color: Color(0xff30243c)),
-                    ),
-                    Expanded(child: _room(state)),
-                    Wrap(
-                      alignment: WrapAlignment.center,
-                      spacing: 8,
-                      children: [
-                        TextButton(
-                          onPressed: state.active ? _newRound : null,
-                          child: const Text('开始新局'),
+        child: !_started
+            ? _startPage(state)
+            : state.reviewing
+            ? Center(child: SingleChildScrollView(child: _results(state)))
+            : Column(
+                children: [
+                  Expanded(child: _room(state)),
+                  Row(
+                    children: [
+                      IconButton(
+                        onPressed: state.active
+                            ? () => _openStart(state)
+                            : null,
+                        tooltip: '选择房间和难度',
+                        icon: const Icon(Icons.grid_view_rounded),
+                      ),
+                      Expanded(
+                        child: Text(
+                          '${state.round.room.label} · ${state.stars} 星 · 小任务：把${categoryLabels[state.round.task]}都收好',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(color: Color(0xff30243c)),
                         ),
-                        for (final room in Room.values)
-                          if (room != state.round.room)
-                            _switchRoom(state, room),
-                        _switchDifficulty(state),
-                        FilledButton(
-                          onPressed: state.active ? state.finish : null,
-                          child: const Text('整理好了'),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-        ),
+                      ),
+                      FilledButton(
+                        onPressed: state.active ? state.finish : null,
+                        child: const Text('整理好了'),
+                      ),
+                      const SizedBox(width: 4),
+                    ],
+                  ),
+                ],
+              ),
       );
     },
   );
@@ -213,6 +428,11 @@ class _TidyPageState extends State<TidyPage> {
               ),
               for (final room in Room.values)
                 if (room != state.round.room) _switchRoom(state, room),
+              TextButton.icon(
+                onPressed: state.active ? () => _openStart(state) : null,
+                icon: const Icon(Icons.grid_view_rounded),
+                label: const Text('选择房间和难度'),
+              ),
               if (state.justUnlockedAdvanced) _switchDifficulty(state),
               TextButton(
                 style: TextButton.styleFrom(
@@ -305,41 +525,69 @@ class _TidyPageState extends State<TidyPage> {
       );
       if (scale <= 0) return const SizedBox.shrink();
       final drag = _drag;
-      return Center(
-        child: FittedBox(
-          key: const ValueKey('tidy-room'),
-          child: SizedBox.fromSize(
-            key: _scene,
-            size: roomSize,
-            child: Stack(
-              children: [
-                Positioned.fill(
-                  child: switch (state.round.room) {
-                    Room.bedroom => const RoomArt(),
-                    Room.kitchen => const KitchenArt(),
-                    Room.study => const StudyArt(),
-                  },
+      final wide = bounds.maxWidth > bounds.maxHeight;
+      final scaleX = wide ? bounds.maxWidth / roomSize.width : scale;
+      final scaleY = wide ? bounds.maxHeight / roomSize.height : scale;
+      final spriteSize = Size(
+        objectSize.width * scale / scaleX,
+        objectSize.height * scale / scaleY,
+      );
+      final hitSize = Size(
+        math.max(objectSize.width, math.min(90, 44 / scaleX)),
+        math.max(objectSize.height, math.min(76, 44 / scaleY)),
+      );
+      Widget sprite(String id) => Center(
+        child: Transform.scale(
+          scaleX: spriteSize.width / itemSize.width,
+          scaleY: spriteSize.height / itemSize.height,
+          child: _sprite(id),
+        ),
+      );
+      final board = FittedBox(
+        fit: wide ? BoxFit.fill : BoxFit.contain,
+        key: const ValueKey('tidy-room'),
+        child: SizedBox.fromSize(
+          key: _scene,
+          size: roomSize,
+          child: Stack(
+            children: [
+              Positioned.fill(child: _art(state.round.room)),
+              for (final entry in state.round.positions.entries)
+                _item(
+                  state,
+                  entry.key,
+                  entry.value,
+                  sprite(entry.key),
+                  hitSize,
                 ),
-                for (final entry in state.round.positions.entries)
-                  _item(state, entry.key, entry.value),
-                if (drag != null)
-                  Positioned(
-                    left: drag.center.dx - itemSize.width / 2,
-                    top: drag.center.dy - itemSize.height / 2,
-                    child: IgnorePointer(child: _sprite(drag.id)),
-                  ),
-              ],
-            ),
+              if (drag != null)
+                Positioned(
+                  left: drag.center.dx - objectSize.width / 2,
+                  top: drag.center.dy - objectSize.height / 2,
+                  width: objectSize.width,
+                  height: objectSize.height,
+                  child: IgnorePointer(child: sprite(drag.id)),
+                ),
+            ],
           ),
         ),
       );
+      return wide ? SizedBox.expand(child: board) : Center(child: board);
     },
   );
 
-  Widget _item(TidyState state, String id, Offset center) => Positioned(
+  Widget _item(
+    TidyState state,
+    String id,
+    Offset center,
+    Widget sprite,
+    Size hitSize,
+  ) => Positioned(
+    width: hitSize.width,
+    height: hitSize.height,
     key: ValueKey(id),
-    left: center.dx - itemSize.width / 2,
-    top: center.dy - itemSize.height / 2,
+    left: center.dx - hitSize.width / 2,
+    top: center.dy - hitSize.height / 2,
     child: Semantics(
       label: items[id]!.name,
       child: GestureDetector(
@@ -361,10 +609,14 @@ class _TidyPageState extends State<TidyPage> {
         },
         onPanUpdate: (details) {
           final drag = _drag;
-          if (drag == null || drag.id != id || !state.canMove(drag.generation))
+          if (drag == null ||
+              drag.id != id ||
+              !state.canMove(drag.generation)) {
             return;
+          }
           final position = clampPosition(
             _roomPoint(details.globalPosition) - drag.grab,
+            objectSize,
           );
           setState(
             () => _drag = (
@@ -381,7 +633,7 @@ class _TidyPageState extends State<TidyPage> {
         onPanCancel: () {
           if (_drag?.id == id) _endDrag(save: false);
         },
-        child: Opacity(opacity: _drag?.id == id ? 0 : 1, child: _sprite(id)),
+        child: Opacity(opacity: _drag?.id == id ? 0 : 1, child: sprite),
       ),
     ),
   );

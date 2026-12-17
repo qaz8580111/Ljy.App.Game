@@ -126,16 +126,32 @@ void main() {
     }
 
     await tap(play);
-    final lockedDifficulty = find.widgetWithText(
-      TextButton,
-      '进阶未解锁：标准档放对至少 75%',
-    );
-    expect(tester.widget<TextButton>(lockedDifficulty).onPressed, isNull);
+    final start = find.byKey(const ValueKey('tidy-start'));
+    final lockedDifficulty = find.byKey(const ValueKey('tidy-select-advanced'));
+    expect(tester.widget<InkWell>(lockedDifficulty).onTap, isNull);
+    expect(find.byIcon(Icons.lock_rounded), findsNWidgets(3));
+    expect(find.byKey(const ValueKey('tidy-room')), findsNothing);
+    await tap(start);
     final sprites = find.byWidgetPredicate((widget) {
       final key = widget.key;
       return key is ValueKey<String> && key.value.startsWith('tidy-item-');
     });
     final total = sprites.evaluate().length;
+    void expectAdvancedLayout() {
+      final bounds = tester.getRect(find.byKey(const ValueKey('tidy-room')));
+      final boxes = [
+        for (final element in sprites.evaluate())
+          tester.getRect(find.byWidget(element.widget)),
+      ];
+      expect(boxes.length, inInclusiveRange(9, 11));
+      for (var i = 0; i < boxes.length; i++) {
+        expect(boxes[i].intersect(bounds), boxes[i]);
+        for (var j = i + 1; j < boxes.length; j++) {
+          expect(boxes[i].overlaps(boxes[j]), isFalse);
+        }
+      }
+    }
+
     final firstTask = tester.widget<Text>(find.textContaining('小任务：')).data!;
     expect(total, inInclusiveRange(6, 8));
     final toy = [
@@ -160,7 +176,7 @@ void main() {
       'ball',
       'puzzle',
     ].where((id) => item(id).evaluate().isNotEmpty).length;
-    await drag(toy, const Offset(0.82, 0.46));
+    await drag(toy, const Offset(0.82, 0.32));
     await tap(find.text('整理好了'));
     expect(find.text('整理得分：${(100 / total).round()} 分'), findsOneWidget);
     final toyResult = find.byKey(const ValueKey('tidy-result-玩具'));
@@ -186,10 +202,10 @@ void main() {
       (
         '书本',
         ['picturebook', 'storybook', 'comic', 'songbook'],
-        const Offset(0.18, 0.25),
+        const Offset(0.18, 0.15),
       ),
-      ('衣物', ['socks', 'shirt', 'hat', 'shoes'], const Offset(0.49, 0.25)),
-      ('玩具', ['blocks', 'car', 'ball', 'puzzle'], const Offset(0.82, 0.46)),
+      ('衣物', ['socks', 'shirt', 'hat', 'shoes'], const Offset(0.49, 0.15)),
+      ('玩具', ['blocks', 'car', 'ball', 'puzzle'], const Offset(0.82, 0.32)),
     ];
     final (_, ids, target) = targets.singleWhere(
       (entry) => task.contains(entry.$1),
@@ -206,9 +222,9 @@ void main() {
     expect(find.byKey(const ValueKey('tidy-result-餐具')), findsOneWidget);
     await tap(find.text('返回大厅'));
     await tap(play);
+    expect(tester.widget<InkWell>(lockedDifficulty).onTap, isNull);
+    await tap(start);
     expect(find.textContaining('儿童房 · $firstReward 星'), findsOneWidget);
-    expect(find.text('去厨房'), findsOneWidget);
-    expect(tester.widget<TextButton>(lockedDifficulty).onPressed, isNull);
     final placements = [
       for (final (_, ids, destination) in targets)
         for (final id in ids)
@@ -221,26 +237,46 @@ void main() {
     await tap(find.text('整理好了'));
     expect(find.text('进阶档已解锁'), findsNothing);
     await tap(find.text('继续调整'));
-    expect(tester.widget<TextButton>(lockedDifficulty).onPressed, isNull);
     final (lastId, lastDestination) = placements[requiredCorrect - 1];
     await drag(lastId, lastDestination);
     await tap(find.text('整理好了'));
     expect(find.text('进阶档已解锁'), findsOneWidget);
     await tap(find.text('返回大厅'));
     await tap(play);
-    expect(sprites.evaluate().length, inInclusiveRange(6, 8));
-    await tap(find.text('进阶 9–11 件'));
-    await tap(find.widgetWithText(FilledButton, '开始新局'));
-    expect(sprites.evaluate().length, inInclusiveRange(9, 11));
+    await tap(lockedDifficulty);
+    await tap(start);
+    expectAdvancedLayout();
     await tap(find.text('整理好了'));
     await tap(find.text('再玩一局'));
-    expect(sprites.evaluate().length, inInclusiveRange(9, 11));
-    await tap(find.text('标准 6–8 件'));
-    await tap(find.widgetWithText(FilledButton, '开始新局'));
+    expectAdvancedLayout();
+    await tap(find.byTooltip('选择房间和难度'));
+    await tap(find.byKey(const ValueKey('tidy-select-standard')));
+    await tap(start);
     expect(sprites.evaluate().length, inInclusiveRange(6, 8));
     expect(find.text('整理好了'), findsOneWidget);
     await tap(find.text('整理好了'));
     expect(find.text('整理得分：0 分'), findsOneWidget);
+    await tap(find.text('返回大厅'));
+    await tester.binding.setSurfaceSize(const Size(844, 390));
+    await tester.pumpAndSettle();
+    await tap(play);
+    await tap(find.byKey(const ValueKey('tidy-select-kitchen')));
+    await tap(lockedDifficulty);
+    await tap(start);
+    expectAdvancedLayout();
+    final dish = [
+      'spoon',
+      'bowl',
+      'plate',
+      'cup',
+    ].firstWhere((id) => item(id).evaluate().isNotEmpty);
+    final dishHitBox = tester.getRect(item(dish));
+    expect(dishHitBox.width, greaterThanOrEqualTo(44));
+    expect(dishHitBox.height, greaterThanOrEqualTo(43.99));
+    final kitchenTotal = sprites.evaluate().length;
+    await drag(dish, const Offset(0.18, 0.15));
+    await tap(find.text('整理好了'));
+    expect(find.text('整理得分：${(100 / kitchenTotal).round()} 分'), findsOneWidget);
     await tap(find.text('返回大厅'));
     expect(await store.read('round'), '旧存档保留但不使用');
     await tester.pumpWidget(const SizedBox.shrink());
@@ -258,6 +294,8 @@ void main() {
       writeRecent: (_) async {},
     );
     addTearDown(catalog.dispose);
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.binding.setSurfaceSize(const Size(844, 390));
     await tester.pumpWidget(
       GameLobbyApp(
         registry: registry,
@@ -270,6 +308,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     Future<void> tap(Finder finder) async {
+      await tester.ensureVisible(finder);
       await tester.tap(finder);
       await tester.pumpAndSettle();
     }
@@ -277,8 +316,11 @@ void main() {
     final play = find.byKey(const ValueKey('catalog-featured-play-tidy'));
     final buyStudy = find.widgetWithText(TextButton, '解锁书房（5 星）');
     final finish = find.text('整理好了');
+    final startGame = find.byKey(const ValueKey('tidy-start'));
+    final study = find.byKey(const ValueKey('tidy-select-study'));
     await tap(play);
-    expect(tester.widget<TextButton>(buyStudy).onPressed, isNull);
+    expect(tester.widget<InkWell>(study).onTap, isNull);
+    await tap(startGame);
     await tap(finish);
     final beforePurchase = await store.read('progress');
     await tap(buyStudy);
@@ -289,8 +331,9 @@ void main() {
     await tap(buyStudy);
     await tap(find.widgetWithText(FilledButton, '开始新局'));
     expect(find.textContaining('书房 · 0 星'), findsOneWidget);
-    expect(find.text('解锁厨房（3 星）'), findsOneWidget);
-    expect(find.text('进阶 9–11 件'), findsOneWidget);
+    final canvas = tester.getSize(find.byKey(const ValueKey('tidy-room')));
+    expect(canvas.width, 844);
+    expect(canvas.height, greaterThan(280));
 
     final items = find.byWidgetPredicate((widget) {
       final key = widget.key;
@@ -303,9 +346,14 @@ void main() {
         find.byKey(ValueKey('tidy-item-$id')),
     ].firstWhere((finder) => finder.evaluate().isNotEmpty);
     final room = tester.getRect(find.byKey(const ValueKey('tidy-room')));
-    final start = tester.getCenter(stationery);
+    final target = tester.getRect(stationery);
+    expect(target.width, greaterThanOrEqualTo(44));
+    expect(target.height, greaterThanOrEqualTo(43.99));
+    // 从图案右侧的触控区抓起，拖入新扩大出来的上层格子。
+    const grab = Offset(30, 0);
+    final start = target.center + grab;
     final destination =
-        room.topLeft + Offset(room.width * .18, room.height * .25);
+        room.topLeft + Offset(room.width * .18, room.height * .15) + grab;
     final gesture = await tester.startGesture(start);
     await gesture.moveTo(Offset.lerp(start, destination, .35)!);
     await tester.pump();
@@ -326,11 +374,23 @@ void main() {
     expect(await store.read('round'), isNull);
 
     await tap(play);
-    expect(find.textContaining('儿童房 ·'), findsOneWidget);
-    final visitStudy = find.text('去书房');
-    expect(visitStudy, findsOneWidget);
-    await tap(visitStudy);
-    await tap(find.widgetWithText(FilledButton, '开始新局'));
+    expect(tester.widget<InkWell>(study).onTap, isNotNull);
+    await tap(study);
+    await tap(find.byKey(const ValueKey('tidy-select-advanced')));
+    await tap(startGame);
+    expect(find.textContaining('书房 ·'), findsOneWidget);
+    final hitBoxes = [
+      for (final item in items.evaluate())
+        tester.getRect(find.byWidget(item.widget)),
+    ];
+    expect(hitBoxes.length, inInclusiveRange(9, 11));
+    final board = tester.getRect(find.byKey(const ValueKey('tidy-room')));
+    for (var i = 0; i < hitBoxes.length; i++) {
+      expect(hitBoxes[i].intersect(board), hitBoxes[i]);
+      for (var j = i + 1; j < hitBoxes.length; j++) {
+        expect(hitBoxes[i].overlaps(hitBoxes[j]), isFalse);
+      }
+    }
     expect(await store.read('progress'), saved);
     await tap(finish);
     expect(find.text('整理得分：0 分'), findsOneWidget);

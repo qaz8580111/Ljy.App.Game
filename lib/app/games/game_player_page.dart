@@ -184,6 +184,10 @@ class _GamePlayerPageState extends State<GamePlayerPage>
     },
     child: Scaffold(
       appBar: AppBar(
+        toolbarHeight:
+            MediaQuery.orientationOf(context) == Orientation.landscape
+            ? 44
+            : kToolbarHeight,
         automaticallyImplyLeading: false,
         leading: IconButton(
           tooltip: MaterialLocalizations.of(context).backButtonTooltip,

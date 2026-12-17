@@ -3,6 +3,27 @@ import 'dart:ui';
 
 const roomSize = Size(600, 440);
 const itemSize = Size(52, 48);
+const objectSize = Size(65, 60);
+
+typedef FurnitureGeometry = ({Offset pivot, double sx, double sy});
+const leftFurniture = (pivot: Offset(105, 270), sx: 1.12, sy: 1.4);
+const middleFurniture = (pivot: Offset(294, 270), sx: 1.12, sy: 1.4);
+const rightFurniture = (pivot: Offset(495, 270), sx: 1.12, sy: 1.55);
+
+extension FurnitureOpening on FurnitureGeometry {
+  Rect opening(Rect rect) => Rect.fromLTRB(
+    pivot.dx + (rect.left - pivot.dx) * sx,
+    pivot.dy + (rect.top - pivot.dy) * sy,
+    pivot.dx + (rect.right - pivot.dx) * sx,
+    pivot.dy + (rect.bottom - pivot.dy) * sy,
+  );
+}
+
+const bookTop = Rect.fromLTRB(36, 115, 174, 155);
+const bookBottom = Rect.fromLTRB(36, 182, 174, 222);
+const wardrobeTop = Rect.fromLTRB(223, 115, 365, 160);
+const wardrobeBottom = Rect.fromLTRB(223, 181, 365, 226);
+const chest = Rect.fromLTRB(425, 195, 565, 250);
 
 enum Difficulty {
   standard('标准', 6, 8),
@@ -49,34 +70,26 @@ const categoryLabels = {
   Storage.documents: '文件',
 };
 
-const zones = {
-  Storage.books: [
-    Rect.fromLTRB(36, 115, 174, 155),
-    Rect.fromLTRB(36, 182, 174, 222),
-  ],
-  Storage.clothes: [
-    Rect.fromLTRB(223, 115, 365, 160),
-    Rect.fromLTRB(223, 181, 365, 226),
-  ],
-  Storage.toys: [Rect.fromLTRB(425, 195, 565, 250)],
-  Storage.dishes: [
-    Rect.fromLTRB(36, 115, 174, 155),
-    Rect.fromLTRB(36, 182, 174, 222),
-  ],
-  Storage.fruit: [
-    Rect.fromLTRB(223, 115, 365, 160),
-    Rect.fromLTRB(223, 181, 365, 226),
-  ],
-  Storage.cookware: [Rect.fromLTRB(425, 195, 565, 250)],
-  Storage.stationery: [
-    Rect.fromLTRB(36, 115, 174, 155),
-    Rect.fromLTRB(36, 182, 174, 222),
-  ],
-  Storage.studyBooks: [
-    Rect.fromLTRB(223, 115, 365, 160),
-    Rect.fromLTRB(223, 181, 365, 226),
-  ],
-  Storage.documents: [Rect.fromLTRB(425, 195, 565, 250)],
+final _leftOpenings = [
+  leftFurniture.opening(bookTop),
+  leftFurniture.opening(bookBottom),
+];
+final _middleOpenings = [
+  middleFurniture.opening(wardrobeTop),
+  middleFurniture.opening(wardrobeBottom),
+];
+final _rightOpenings = [rightFurniture.opening(chest)];
+
+final zones = {
+  Storage.books: _leftOpenings,
+  Storage.clothes: _middleOpenings,
+  Storage.toys: _rightOpenings,
+  Storage.dishes: _leftOpenings,
+  Storage.fruit: _middleOpenings,
+  Storage.cookware: _rightOpenings,
+  Storage.stationery: _leftOpenings,
+  Storage.studyBooks: _middleOpenings,
+  Storage.documents: _rightOpenings,
 };
 
 const items = <String, ({String name, Storage storage})>{
@@ -119,23 +132,23 @@ const items = <String, ({String name, Storage storage})>{
 };
 
 const _floor = [
-  Offset(65, 298),
-  Offset(159, 298),
-  Offset(253, 298),
-  Offset(347, 298),
-  Offset(441, 298),
-  Offset(535, 298),
-  Offset(65, 382),
-  Offset(159, 382),
-  Offset(253, 382),
-  Offset(347, 382),
-  Offset(441, 382),
-  Offset(535, 382),
+  Offset(65, 313),
+  Offset(159, 313),
+  Offset(253, 313),
+  Offset(347, 313),
+  Offset(441, 313),
+  Offset(535, 313),
+  Offset(65, 393),
+  Offset(159, 393),
+  Offset(253, 393),
+  Offset(347, 393),
+  Offset(441, 393),
+  Offset(535, 393),
 ];
 
-Offset clampPosition(Offset point) => Offset(
-  point.dx.clamp(itemSize.width / 2, roomSize.width - itemSize.width / 2),
-  point.dy.clamp(itemSize.height / 2, roomSize.height - itemSize.height / 2),
+Offset clampPosition(Offset point, Size size) => Offset(
+  point.dx.clamp(size.width / 2, roomSize.width - size.width / 2),
+  point.dy.clamp(size.height / 2, roomSize.height - size.height / 2),
 );
 
 class Round {
@@ -178,7 +191,7 @@ class Round {
   final Map<String, Offset> positions;
 
   bool isCorrect(String id) {
-    final foot = positions[id]! + Offset(0, itemSize.height / 2);
+    final foot = positions[id]! + Offset(0, objectSize.height / 2);
     return zones[items[id]!.storage]!.any((zone) => zone.contains(foot));
   }
 
@@ -191,7 +204,7 @@ class Round {
 
   void move(String id, Offset center) {
     positions.remove(id);
-    positions[id] = clampPosition(center);
+    positions[id] = clampPosition(center, objectSize);
   }
 
   ({int correct, int incorrect}) countsFor(Storage storage) {

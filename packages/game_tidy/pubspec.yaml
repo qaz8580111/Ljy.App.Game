@@ -7,3 +7,6 @@ dependencies:
     sdk: flutter
   game_core:
     path: ../game_core
+flutter:
+  assets:
+    - assets/tidy_lobby_cover.png
