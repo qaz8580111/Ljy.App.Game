@@ -174,28 +174,32 @@ class _GamePlayerPageState extends State<GamePlayerPage>
     super.dispose();
   }
 
+  bool get _moduleLoaded =>
+      _run?.phase == GamePhase.running || _run?.phase == GamePhase.paused;
+
   @override
   Widget build(BuildContext context) => PopScope<void>(
-    // All user-initiated back actions go through the same confirmation and
-    // cleanup. The router performs the actual pop once close acknowledges it.
+    // A loaded module owns navigation. Only host status screens handle back.
     canPop: false,
     onPopInvokedWithResult: (didPop, _) {
-      if (!didPop) unawaited(_requestExit());
+      if (!didPop && !_moduleLoaded) unawaited(_requestExit());
     },
     child: Scaffold(
-      appBar: AppBar(
-        toolbarHeight:
-            MediaQuery.orientationOf(context) == Orientation.landscape
-            ? 44
-            : kToolbarHeight,
-        automaticallyImplyLeading: false,
-        leading: IconButton(
-          tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-          icon: const BackButtonIcon(),
-          onPressed: _leaving ? null : _requestExit,
-        ),
-        title: Text(widget.module.manifest.title),
-      ),
+      appBar: _moduleLoaded && !_leaving && !_retrying
+          ? null
+          : AppBar(
+              toolbarHeight:
+                  MediaQuery.orientationOf(context) == Orientation.landscape
+                  ? 44
+                  : kToolbarHeight,
+              automaticallyImplyLeading: false,
+              leading: IconButton(
+                tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+                icon: const BackButtonIcon(),
+                onPressed: _leaving ? null : _requestExit,
+              ),
+              title: Text(widget.module.manifest.title),
+            ),
       body: SafeArea(child: _buildBody()),
     ),
   );

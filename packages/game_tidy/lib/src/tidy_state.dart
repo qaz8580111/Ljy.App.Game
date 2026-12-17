@@ -35,32 +35,34 @@ class TidyState extends ChangeNotifier {
     notifyListeners();
   }
 
-  void continueRound() {
-    reviewing = false;
-    notifyListeners();
-  }
-
   bool isRoomUnlocked(Room room) => switch (room) {
     Room.bedroom => true,
     Room.kitchen => kitchenUnlocked,
     Room.study => studyUnlocked,
   };
 
+  bool unlockRoom(Room room) {
+    if (isRoomUnlocked(room)) return true;
+    if (stars < room.cost) return false;
+    stars -= room.cost;
+    switch (room) {
+      case Room.bedroom:
+        break;
+      case Room.kitchen:
+        kitchenUnlocked = true;
+      case Room.study:
+        studyUnlocked = true;
+    }
+    onProgressChanged();
+    notifyListeners();
+    return true;
+  }
+
   void newRound({Room? room, Difficulty? difficulty}) {
-    if (difficulty == Difficulty.advanced && !advancedUnlocked) return;
     final target = room ?? round.room;
-    if (!isRoomUnlocked(target)) {
-      if (stars < target.cost) return;
-      stars -= target.cost;
-      switch (target) {
-        case Room.bedroom:
-          break;
-        case Room.kitchen:
-          kitchenUnlocked = true;
-        case Room.study:
-          studyUnlocked = true;
-      }
-      onProgressChanged();
+    if (!isRoomUnlocked(target) ||
+        (difficulty == Difficulty.advanced && !advancedUnlocked)) {
+      return;
     }
     justUnlockedAdvanced = false;
     round = Round.generate(
