@@ -15,10 +15,12 @@ class GameManifest {
     required this.order,
     this.icon,
     this.cover,
+    this.edgeToEdge = false,
   });
   final String id, title, description, category;
   final int order;
   final GameAsset? icon, cover;
+  final bool edgeToEdge;
 }
 
 abstract interface class GameModule {

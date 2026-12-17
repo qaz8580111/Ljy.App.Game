@@ -200,7 +200,13 @@ class _GamePlayerPageState extends State<GamePlayerPage>
               ),
               title: Text(widget.module.manifest.title),
             ),
-      body: SafeArea(child: _buildBody()),
+      body:
+          _moduleLoaded &&
+              !_leaving &&
+              !_retrying &&
+              widget.module.manifest.edgeToEdge
+          ? _buildBody()
+          : SafeArea(child: _buildBody()),
     ),
   );
 

@@ -19,6 +19,7 @@ final class TidyModule implements GameModule {
     description: '在儿童房、厨房和书房自由摆放物品，整理完再看看得分。',
     category: '生活启蒙',
     order: 1,
+    edgeToEdge: true,
     cover: GameAsset(package: 'game_tidy', path: 'assets/tidy_lobby_cover.png'),
   );
 
