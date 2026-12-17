@@ -16,7 +16,7 @@ final class TidyModule implements GameModule {
   GameManifest get manifest => const GameManifest(
     id: 'tidy',
     title: '我会整理',
-    description: '在卡通儿童房自由摆放物品，整理完再看看得分。',
+    description: '在儿童房、厨房和书房自由摆放物品，整理完再看看得分。',
     category: '生活启蒙',
     order: 1,
   );
@@ -35,24 +35,54 @@ final class _TidySession extends GameSession {
 
   @override
   Future<void> load(GameCancellation cancellation) async {
-    final raw = await context.store.read('round');
+    int stars = 0;
+    var kitchenUnlocked = false;
+    var studyUnlocked = false;
+    var advancedUnlocked = false;
+    final raw = await context.store.read('progress');
     if (cancellation.isCancelled) return;
-    Round? restored;
     if (raw != null) {
       try {
-        restored = Round.decode(jsonDecode(raw));
+        final data = jsonDecode(raw);
+        if (data is Map && data['schemaVersion'] == 1) {
+          final balance = data['stars'];
+          if (balance is int && balance >= 0) stars = balance;
+          kitchenUnlocked = data['kitchenUnlocked'] == true;
+          studyUnlocked = data['studyUnlocked'] == true;
+          advancedUnlocked = data['advancedUnlocked'] == true;
+        }
       } on FormatException {
-        context.log('整理游戏存档格式无效，将开启新局。');
+        context.log('整理成长记录无效。');
       }
     }
-    final canContinue = restored != null;
     _state = TidyState(
-      round: restored ?? Round.generate(_random),
-      askToContinue: canContinue,
+      round: Round.generate(_random),
       random: _random,
-      onChanged: () => unawaited(save()),
+      stars: stars,
+      kitchenUnlocked: kitchenUnlocked,
+      studyUnlocked: studyUnlocked,
+      advancedUnlocked: advancedUnlocked,
+      onProgressChanged: () => unawaited(_writeProgress()),
     );
-    if (!canContinue) unawaited(save());
+  }
+
+  Future<void> _writeProgress() {
+    final state = _state!;
+    final snapshot = jsonEncode({
+      'schemaVersion': 1,
+      'stars': state.stars,
+      'kitchenUnlocked': state.kitchenUnlocked,
+      'studyUnlocked': state.studyUnlocked,
+      'advancedUnlocked': state.advancedUnlocked,
+    });
+    _writes = _writes.then((_) async {
+      try {
+        await context.store.write('progress', snapshot);
+      } catch (error) {
+        context.log('保存整理成长记录失败：$error');
+      }
+    });
+    return _writes;
   }
 
   @override
@@ -66,24 +96,11 @@ final class _TidySession extends GameSession {
   void resume() => _state?.setActive(true);
 
   @override
-  Future<void> save() {
-    final state = _state;
-    if (state == null) return _writes;
-    final snapshot = jsonEncode(state.round.toJson());
-    _writes = _writes.then((_) async {
-      try {
-        await context.store.write('round', snapshot);
-      } catch (error) {
-        context.log('保存整理游戏进度失败：$error');
-      }
-    });
-    return _writes;
-  }
+  Future<void> save() => _writes;
 
   @override
   Future<void> dispose() async {
     _state?.dispose();
     _state = null;
-    await _writes;
   }
 }

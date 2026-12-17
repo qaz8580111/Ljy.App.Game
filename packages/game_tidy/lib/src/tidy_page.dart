@@ -7,6 +7,18 @@ import 'room_art.dart';
 import 'rules.dart';
 import 'tidy_state.dart';
 
+const _categorySprites = {
+  Storage.books: 'picturebook',
+  Storage.clothes: 'shirt',
+  Storage.toys: 'blocks',
+  Storage.dishes: 'bowl',
+  Storage.fruit: 'apple',
+  Storage.cookware: 'pot',
+  Storage.stationery: 'pencil',
+  Storage.studyBooks: 'workbook',
+  Storage.documents: 'folder',
+};
+
 class TidyPage extends StatefulWidget {
   const TidyPage({super.key, required this.state, required this.onExit});
 
@@ -22,15 +34,22 @@ class _TidyPageState extends State<TidyPage> {
   ({String id, int generation, Offset grab, Offset center})? _drag;
   Size? _viewport;
 
-  Future<void> _newRound() async {
+  Future<void> _newRound({Room? room, Difficulty? difficulty}) async {
     final state = widget.state;
     if (!state.active) return;
-    if (!state.reviewing || state.round.score != 100) {
+    final target = room ?? state.round.room;
+    final unlocking = !state.isRoomUnlocked(target);
+    if (unlocking && state.stars < target.cost) return;
+    if (unlocking || !state.reviewing) {
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
-          title: const Text('开始新局？'),
-          content: const Text('当前房间的摆放会被替换。'),
+          title: Text(unlocking ? '解锁${target.label}？' : '开始新局？'),
+          content: Text(
+            unlocking
+                ? '花费 ${target.cost} 星解锁${target.label}，并开始一局新游戏。'
+                : '当前房间的摆放会被替换。',
+          ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),
@@ -45,7 +64,38 @@ class _TidyPageState extends State<TidyPage> {
       );
       if (!mounted || confirmed != true) return;
     }
-    state.newRound();
+    state.newRound(room: target, difficulty: difficulty);
+  }
+
+  Widget _switchDifficulty(TidyState state) {
+    final target = state.round.difficulty == Difficulty.standard
+        ? Difficulty.advanced
+        : Difficulty.standard;
+    final locked = target == Difficulty.advanced && !state.advancedUnlocked;
+    if (locked) {
+      return const TextButton(
+        onPressed: null,
+        child: Text('进阶未解锁：标准档放对至少 75%'),
+      );
+    }
+    return TextButton(
+      style: TextButton.styleFrom(foregroundColor: const Color(0xff30243c)),
+      onPressed: state.active ? () => _newRound(difficulty: target) : null,
+      child: Text('${target.label} ${target.minItems}–${target.maxItems} 件'),
+    );
+  }
+
+  Widget _switchRoom(TidyState state, Room target) {
+    final locked = !state.isRoomUnlocked(target);
+    return TextButton(
+      style: TextButton.styleFrom(foregroundColor: const Color(0xff30243c)),
+      onPressed: state.active && (!locked || state.stars >= target.cost)
+          ? () => _newRound(room: target)
+          : null,
+      child: Text(
+        locked ? '解锁${target.label}（${target.cost} 星）' : '去${target.label}',
+      ),
+    );
   }
 
   Offset _roomPoint(Offset global) =>
@@ -69,11 +119,15 @@ class _TidyPageState extends State<TidyPage> {
         color: const Color(0xfffff4df),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-          child: state.askToContinue || state.reviewing
-              ? Center(child: SingleChildScrollView(child: _menu(state)))
+          child: state.reviewing
+              ? Center(child: SingleChildScrollView(child: _results(state)))
               : Column(
                   children: [
-                    const Text('儿童房 · 按自己的想法摆放物品', textAlign: TextAlign.center),
+                    Text(
+                      '${state.round.room.label} · ${state.stars} 星\n小任务：把${categoryLabels[state.round.task]}都收好',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: Color(0xff30243c)),
+                    ),
                     Expanded(child: _room(state)),
                     Wrap(
                       alignment: WrapAlignment.center,
@@ -83,6 +137,10 @@ class _TidyPageState extends State<TidyPage> {
                           onPressed: state.active ? _newRound : null,
                           child: const Text('开始新局'),
                         ),
+                        for (final room in Room.values)
+                          if (room != state.round.room)
+                            _switchRoom(state, room),
+                        _switchDifficulty(state),
                         FilledButton(
                           onPressed: state.active ? state.finish : null,
                           child: const Text('整理好了'),
@@ -96,45 +154,143 @@ class _TidyPageState extends State<TidyPage> {
     },
   );
 
-  Widget _menu(TidyState state) => Column(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      Text(
-        state.reviewing ? '整理得分：${state.round.score} 分' : '继续整理儿童房？',
-        style: Theme.of(context).textTheme.headlineSmall,
-      ),
-      if (state.reviewing) ...[
-        Text(
-          '${state.round.correctCount} / ${state.round.positions.length} 件物品放在合适的位置',
-        ),
-        const SizedBox(height: 8),
-        for (final id in state.round.positions.keys)
-          Text(
-            '${items[id]!.name}：${state.round.isCorrect(id) ? '放得合适' : '还可以调整'}',
-          ),
-      ],
-      const SizedBox(height: 12),
-      Wrap(
-        alignment: WrapAlignment.center,
-        spacing: 8,
+  Widget _results(TidyState state) => Card(
+    color: const Color(0xfffffcf4),
+    child: Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          FilledButton(
-            onPressed: state.active ? state.continueRound : null,
-            child: const Text('继续整理'),
-          ),
-          TextButton(
-            onPressed: state.active ? _newRound : null,
-            child: Text(state.reviewing ? '再玩一局' : '开始新局'),
-          ),
-          if (state.reviewing)
-            TextButton(
-              onPressed: state.active ? widget.onExit : null,
-              child: const Text('返回大厅'),
+          Text(
+            '整理得分：${state.round.score} 分',
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+              color: const Color(0xff30243c),
+              fontWeight: FontWeight.bold,
             ),
+          ),
+          Text(
+            '${state.round.taskComplete ? '小任务完成' : '小任务待完成'} · 共 ${state.stars} 星',
+            style: const TextStyle(color: Color(0xff30243c)),
+          ),
+          if (state.justUnlockedAdvanced)
+            const Text(
+              '进阶档已解锁',
+              style: TextStyle(
+                color: Color(0xff176044),
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          const SizedBox(height: 12),
+          Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final storage in state.round.room.categories)
+                _categoryResult(
+                  categoryLabels[storage]!,
+                  _categorySprites[storage]!,
+                  state.round.countsFor(storage),
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 8,
+            children: [
+              FilledButton(
+                onPressed: state.active ? _newRound : null,
+                child: const Text('再玩一局'),
+              ),
+              TextButton(
+                style: TextButton.styleFrom(
+                  foregroundColor: const Color(0xff30243c),
+                ),
+                onPressed: state.active ? state.continueRound : null,
+                child: const Text('继续调整'),
+              ),
+              for (final room in Room.values)
+                if (room != state.round.room) _switchRoom(state, room),
+              if (state.justUnlockedAdvanced) _switchDifficulty(state),
+              TextButton(
+                style: TextButton.styleFrom(
+                  foregroundColor: const Color(0xff30243c),
+                ),
+                onPressed: state.active ? widget.onExit : null,
+                child: const Text('返回大厅'),
+              ),
+            ],
+          ),
         ],
       ),
-    ],
+    ),
   );
+
+  Widget _categoryResult(
+    String label,
+    String sprite,
+    ({int correct, int incorrect}) counts,
+  ) => DecoratedBox(
+    key: ValueKey('tidy-result-$label'),
+    decoration: BoxDecoration(
+      color: const Color(0xfff0e9fb),
+      borderRadius: BorderRadius.circular(12),
+    ),
+    child: Padding(
+      padding: const EdgeInsets.all(8),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _sprite(sprite),
+          Text(
+            label,
+            style: const TextStyle(
+              color: Color(0xff30243c),
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _count(
+                Icons.check_circle,
+                '放对',
+                counts.correct,
+                const Color(0xff176044),
+              ),
+              const SizedBox(width: 8),
+              _count(
+                Icons.cancel,
+                '待调整',
+                counts.incorrect,
+                const Color(0xff8c342b),
+              ),
+            ],
+          ),
+        ],
+      ),
+    ),
+  );
+
+  Widget _count(IconData icon, String label, int count, Color color) =>
+      Semantics(
+        container: true,
+        label: '$label $count 件',
+        excludeSemantics: true,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, color: color, size: 16),
+            const SizedBox(width: 2),
+            Text(
+              '$count',
+              style: TextStyle(color: color, fontWeight: FontWeight.bold),
+            ),
+          ],
+        ),
+      );
 
   Widget _room(TidyState state) => LayoutBuilder(
     builder: (context, bounds) {
@@ -157,7 +313,13 @@ class _TidyPageState extends State<TidyPage> {
             size: roomSize,
             child: Stack(
               children: [
-                const Positioned.fill(child: RoomArt()),
+                Positioned.fill(
+                  child: switch (state.round.room) {
+                    Room.bedroom => const RoomArt(),
+                    Room.kitchen => const KitchenArt(),
+                    Room.study => const StudyArt(),
+                  },
+                ),
                 for (final entry in state.round.positions.entries)
                   _item(state, entry.key, entry.value),
                 if (drag != null)

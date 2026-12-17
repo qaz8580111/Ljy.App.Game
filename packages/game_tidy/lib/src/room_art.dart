@@ -10,6 +10,26 @@ class RoomArt extends StatelessWidget {
       const CustomPaint(size: Size(600, 440), painter: _RoomPainter());
 }
 
+class KitchenArt extends StatelessWidget {
+  const KitchenArt({super.key});
+
+  @override
+  Widget build(BuildContext context) => const CustomPaint(
+    size: Size(600, 440),
+    painter: _RoomPainter(_RoomKind.kitchen),
+  );
+}
+
+class StudyArt extends StatelessWidget {
+  const StudyArt({super.key});
+
+  @override
+  Widget build(BuildContext context) => const CustomPaint(
+    size: Size(600, 440),
+    painter: _RoomPainter(_RoomKind.study),
+  );
+}
+
 class ItemArt extends StatelessWidget {
   const ItemArt({super.key, required this.id});
 
@@ -92,8 +112,12 @@ class _Art {
   }
 }
 
+enum _RoomKind { bedroom, kitchen, study }
+
 class _RoomPainter extends CustomPainter {
-  const _RoomPainter();
+  const _RoomPainter([this.kind = _RoomKind.bedroom]);
+
+  final _RoomKind kind;
 
   static const _bookTop = Rect.fromLTRB(36, 115, 174, 155);
   static const _bookBottom = Rect.fromLTRB(36, 182, 174, 222);
@@ -108,9 +132,20 @@ class _RoomPainter extends CustomPainter {
     canvas.scale(size.width / 600, size.height / 440);
     final a = _Art(canvas);
     _background(a);
-    _bookshelf(a);
-    _wardrobe(a);
-    _toyChest(a);
+    switch (kind) {
+      case _RoomKind.bedroom:
+        _bookshelf(a);
+        _wardrobe(a);
+        _toyChest(a);
+      case _RoomKind.kitchen:
+        _dishRack(a);
+        _produceRack(a);
+        _cookwareCabinet(a);
+      case _RoomKind.study:
+        _bookshelf(a, stationery: true);
+        _wardrobe(a, books: true);
+        _documentBox(a);
+    }
     canvas.restore();
   }
 
@@ -249,7 +284,7 @@ class _RoomPainter extends CustomPainter {
     );
   }
 
-  void _bookshelf(_Art a) {
+  void _bookshelf(_Art a, {bool stationery = false}) {
     const edge = Color(0xFFAD6C54);
     a.oval(const Rect.fromLTRB(17, 248, 192, 273), const Color(0x29A65E50));
     for (final x in [31.0, 163.0]) {
@@ -279,6 +314,18 @@ class _RoomPainter extends CustomPainter {
         const Color(0xFFF9CB89),
       );
     }
+    if (stationery) {
+      _sample(a, 'pencil', 56, 148, .72);
+      _sample(a, 'marker', 76, 148, .72);
+      _sample(a, 'brush', 129, 215, .72);
+      _sample(a, 'ruler', 151, 215, .72);
+    } else {
+      _bookSpine(a, 52, 148, 9, 24, const Color(0xFF879C8A));
+      _bookSpine(a, 62, 148, 11, 20, const Color(0xFFB7837E));
+      _bookSpine(a, 74, 148, 8, 26, const Color(0xFF8C8DA5));
+      _bookSpine(a, 132, 215, 11, 22, const Color(0xFF8E929F));
+      _bookSpine(a, 144, 215, 9, 27, const Color(0xFFB7996C));
+    }
     a.rounded(
       const Rect.fromLTRB(40, 160, 170, 174),
       4,
@@ -296,7 +343,22 @@ class _RoomPainter extends CustomPainter {
     a.star(105, 167, 5, _white);
   }
 
-  void _wardrobe(_Art a) {
+  void _bookSpine(
+    _Art a,
+    double x,
+    double bottom,
+    double width,
+    double height,
+    Color color,
+  ) {
+    final top = bottom - height;
+    const band = Color(0x70FFF4D7);
+    a.rounded(Rect.fromLTWH(x, top, width, height), 1.5, color);
+    a.line(x + 2, top + 5, x + width - 2, top + 5, band, 1.2);
+    a.line(x + 2, bottom - 4, x + width - 2, bottom - 4, band, 1.2);
+  }
+
+  void _wardrobe(_Art a, {bool books = false}) {
     const edge = Color(0xFF467F7D);
     a.oval(const Rect.fromLTRB(193, 247, 395, 275), const Color(0x29A65E50));
     for (final x in [212.0, 362.0]) {
@@ -319,7 +381,15 @@ class _RoomPainter extends CustomPainter {
         const Color(0xFFA2D2BE),
       );
     }
-    a.line(234, 123, 354, 123, const Color(0xFFDBEBCC), 2);
+    if (books) {
+      _sample(a, 'workbook', 249, 153, .72);
+      _sample(a, 'atlas', 277, 153, .76);
+      _sample(a, 'magazine', 312, 219, .76);
+      _sample(a, 'notebook', 342, 219, .72);
+    } else {
+      a.line(234, 123, 354, 123, const Color(0xFFDBEBCC), 2);
+      _hangingClothes(a);
+    }
     a.rounded(
       const Rect.fromLTRB(222, 232, 366, 246),
       4,
@@ -334,6 +404,45 @@ class _RoomPainter extends CustomPainter {
       edge: edge,
     );
     a.line(220, 96, 368, 96, const Color(0xFFD9F0DE), 2);
+  }
+
+  void _hangingClothes(_Art a) {
+    const hanger = Color(0xFFCED9C0);
+    for (final x in [250.0, 332.0]) {
+      a.canvas.save();
+      a.canvas.translate(x, 123);
+      a.canvas.drawPath(
+        Path()
+          ..moveTo(0, 6)
+          ..lineTo(0, 4)
+          ..quadraticBezierTo(5, 1, 1, 0)
+          ..quadraticBezierTo(-2, -1, -2, 2)
+          ..moveTo(-9, 11)
+          ..lineTo(0, 6)
+          ..lineTo(9, 11),
+        a.stroke(hanger, 1.2),
+      );
+      final shirt = x < 300;
+      a.polygon([
+        const Offset(-5, 9),
+        const Offset(0, 12),
+        const Offset(5, 9),
+        Offset(shirt ? 13 : 10, shirt ? 14 : 11),
+        Offset(shirt ? 10 : 7, shirt ? 20 : 17),
+        const Offset(5, 17),
+        Offset(shirt ? 7 : 11, 29),
+        Offset(shirt ? -7 : -11, 29),
+        const Offset(-5, 17),
+        Offset(shirt ? -10 : -7, shirt ? 20 : 17),
+        Offset(shirt ? -13 : -10, shirt ? 14 : 11),
+      ], shirt ? const Color(0xFFC4A28C) : const Color(0xFF9BA1BD));
+      if (shirt) {
+        a.line(-5, 24, 5, 24, const Color(0x70FFF4D7), 1.2);
+      } else {
+        a.line(-5, 19, 5, 19, const Color(0x70FFF4D7), 1.2);
+      }
+      a.canvas.restore();
+    }
   }
 
   void _toyChest(_Art a) {
@@ -376,6 +485,7 @@ class _RoomPainter extends CustomPainter {
       const Color(0xFFC67D91),
       const Color(0xFFEB9EA7),
     );
+    _chestToys(a);
     a.rounded(
       const Rect.fromLTRB(420, 252, 570, 262),
       4,
@@ -384,8 +494,523 @@ class _RoomPainter extends CustomPainter {
     a.rounded(const Rect.fromLTRB(484, 254, 506, 259), 2.5, edge);
   }
 
+  void _chestToys(_Art a) {
+    const fur = Color(0xFFBD957D);
+    const muzzle = Color(0xFFD8B69A);
+    const face = Color(0xFF79595B);
+    a.oval(const Rect.fromLTRB(440, 222, 468, 243), fur);
+    a.dot(446, 213, 4.5, fur);
+    a.dot(462, 213, 4.5, fur);
+    a.dot(446, 213, 2.3, muzzle);
+    a.dot(462, 213, 2.3, muzzle);
+    a.oval(const Rect.fromLTRB(442, 212, 466, 232), fur);
+    a.oval(const Rect.fromLTRB(449, 222, 459, 229), muzzle);
+    a.dot(449, 220, 1, face);
+    a.dot(459, 220, 1, face);
+    a.dot(454, 224, 1.4, face);
+    a.rounded(
+      const Rect.fromLTRB(525, 228, 541, 243),
+      2,
+      const Color(0xFF829C99),
+    );
+    a.rounded(
+      const Rect.fromLTRB(541, 231, 552, 243),
+      2,
+      const Color(0xFFB99A73),
+    );
+    a.polygon(const [
+      Offset(524, 228),
+      Offset(533, 218),
+      Offset(542, 228),
+    ], const Color(0xFF9C90AA));
+    a.dot(533, 235, 2, const Color(0x80FFF4D7));
+  }
+
+  void _dishRack(_Art a) {
+    const edge = Color(0xFF537E94);
+    a.oval(const Rect.fromLTRB(17, 248, 192, 273), const Color(0x29A65E50));
+    for (final x in [31.0, 163.0]) {
+      a.rounded(Rect.fromLTWH(x, 239, 15, 23), 4, edge);
+    }
+    a.rounded(const Rect.fromLTRB(23, 98, 187, 249), 12, edge);
+    a.gradient(
+      const Rect.fromLTRB(25, 100, 185, 247),
+      const Color(0xFFC6EDF2),
+      const Color(0xFF86BDCF),
+      radius: 10,
+    );
+    a.rounded(const Rect.fromLTRB(21, 96, 189, 109), 6, _white, edge: edge);
+    for (final rect in [_bookTop, _bookBottom]) {
+      a.box(rect.inflate(1.5), edge);
+      _opening(
+        a,
+        rect,
+        const Color(0xFF6892A6),
+        const Color(0xFF9DC7D1),
+        const Color(0xFFCCE7E6),
+      );
+    }
+    for (var i = 0; i < 5; i++) {
+      final x = 46.0 + i * 24;
+      a.line(x, 150, x + 10, 150, _white, 1.3);
+      a.line(x, 217, x + 10, 217, _white, 1.3);
+    }
+    _sample(a, 'plate', 62, 148, .66);
+    _sample(a, 'plate', 77, 149, .6);
+    _sample(a, 'cup', 142, 216, .72);
+    a.rounded(const Rect.fromLTRB(42, 232, 168, 240), 4, _white, edge: edge);
+    a.dot(48, 236, 1.6, edge);
+    a.dot(162, 236, 1.6, edge);
+  }
+
+  void _produceRack(_Art a) {
+    const edge = Color(0xFF937052);
+    a.oval(const Rect.fromLTRB(193, 247, 395, 275), const Color(0x29A65E50));
+    for (final x in [211.0, 363.0]) {
+      a.rounded(Rect.fromLTWH(x, 96, 14, 167), 5, edge);
+      a.line(x + 4, 112, x + 4, 254, const Color(0xFFFFD79D), 2);
+    }
+    a.rounded(
+      const Rect.fromLTRB(204, 92, 384, 109),
+      7,
+      const Color(0xFFF2BB7D),
+      edge: edge,
+    );
+    a.line(218, 96, 370, 96, _cream, 2);
+    for (final rect in [_wardrobeTop, _wardrobeBottom]) {
+      a.box(rect.inflate(1.5), edge);
+      _opening(
+        a,
+        rect,
+        const Color(0xFF9A765B),
+        const Color(0xFFCBA077),
+        const Color(0xFFFFD397),
+      );
+      if (rect == _wardrobeTop) {
+        _sample(a, 'apple', 250, 153, .67);
+        _sample(a, 'pear', 270, 153, .72);
+      } else {
+        _sample(a, 'banana', 324, 219, .76);
+        _sample(a, 'orange', 343, 219, .62);
+      }
+      final rim = Rect.fromLTRB(
+        rect.left,
+        rect.bottom - 7,
+        rect.right,
+        rect.bottom,
+      );
+      a.rounded(rim, 2.5, const Color(0xFFEEBD82), edge: edge);
+      for (var i = 0; i < 16; i++) {
+        final x = rim.left + 5 + i * 8;
+        a.line(x, rim.top + 2, x + 2, rim.bottom - 2, _cream, 1.2);
+      }
+    }
+  }
+
+  void _cookwareCabinet(_Art a) {
+    const edge = Color(0xFF537E76);
+    a.oval(const Rect.fromLTRB(409, 251, 581, 277), const Color(0x29A65E50));
+    for (final x in [426.0, 552.0]) {
+      a.rounded(Rect.fromLTWH(x, 248, 13, 17), 4, edge);
+    }
+    a.rounded(const Rect.fromLTRB(414, 157, 576, 259), 12, edge);
+    a.gradient(
+      const Rect.fromLTRB(416, 159, 574, 257),
+      const Color(0xFFBFE4C9),
+      const Color(0xFF78B7A2),
+      radius: 10,
+    );
+    a.rounded(const Rect.fromLTRB(411, 153, 579, 164), 5, _cream, edge: edge);
+    for (final x in [425.0, 497.0]) {
+      a.rounded(
+        Rect.fromLTWH(x, 170, 68, 18),
+        4,
+        const Color(0xFFD3EDD4),
+        edge: edge,
+      );
+      a.rounded(Rect.fromLTWH(x + 27, 176, 14, 3), 1.5, edge);
+    }
+    a.box(_chest.inflate(1.5), edge);
+    _opening(
+      a,
+      _chest,
+      const Color(0xFF5C8780),
+      const Color(0xFF83B2A5),
+      const Color(0xFFADDDC4),
+    );
+    _sample(a, 'pot', 456, 243, .83);
+    _sample(a, 'kettle', 533, 243, .88);
+  }
+
+  void _documentBox(_Art a) {
+    const edge = Color(0xFF786792);
+    a.oval(const Rect.fromLTRB(409, 251, 581, 277), const Color(0x29A65E50));
+    a.rounded(const Rect.fromLTRB(414, 173, 576, 265), 12, edge);
+    a.gradient(
+      const Rect.fromLTRB(416, 175, 574, 263),
+      const Color(0xFFE0D5F6),
+      const Color(0xFFADA0D6),
+      radius: 10,
+    );
+    a.rounded(const Rect.fromLTRB(411, 168, 579, 185), 6, _violet, edge: edge);
+    a.line(425, 173, 565, 173, _cream, 2);
+    a.box(_chest.inflate(1.5), edge);
+    _opening(
+      a,
+      _chest,
+      const Color(0xFF82719E),
+      const Color(0xFFA293BD),
+      const Color(0xFFD8C9EB),
+    );
+    _sample(a, 'folder', 449, 243, .76);
+    _sample(a, 'envelope', 470, 244, .62);
+    _sample(a, 'document', 520, 243, .75);
+    _sample(a, 'clipboard', 543, 243, .8);
+    a.rounded(const Rect.fromLTRB(478, 252, 512, 262), 3, _cream, edge: edge);
+    a.line(486, 257, 504, 257, edge, 1.2);
+  }
+
+  void _sample(_Art a, String id, double x, double bottom, double scale) {
+    a.canvas.save();
+    a.canvas.translate(x - 26 * scale, bottom - 42 * scale);
+    a.canvas.scale(scale);
+    if (kind == _RoomKind.study) {
+      _studyItem(a, id);
+    } else {
+      _kitchenItem(a, id);
+    }
+    a.canvas.restore();
+  }
+
   @override
-  bool shouldRepaint(covariant _RoomPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _RoomPainter oldDelegate) =>
+      kind != oldDelegate.kind;
+}
+
+void _kitchenItem(_Art a, String id) {
+  const orange = Color(0xFFFFA64C);
+  const leaf = Color(0xFF63AD78);
+  const stem = Color(0xFF8D624F);
+  const metal = Color(0xFFC8DCE7);
+  switch (id) {
+    case 'spoon':
+      a.canvas.save();
+      a.canvas.translate(26, 24);
+      a.canvas.rotate(.48);
+      a.rounded(const Rect.fromLTRB(-3.5, -5, 3.5, 19), 3, _blue, edge: _ink);
+      a.shape(
+        Path()..addOval(const Rect.fromLTRB(-9, -20, 9, 1)),
+        metal,
+        edge: _ink,
+      );
+      a.oval(const Rect.fromLTRB(-5, -16, 0, -8), _white);
+      a.canvas.restore();
+    case 'bowl':
+      a.shape(
+        Path()
+          ..moveTo(6, 20)
+          ..quadraticBezierTo(8, 41, 26, 41)
+          ..quadraticBezierTo(44, 41, 46, 20)
+          ..close(),
+        _blue,
+        edge: _ink,
+      );
+      a.shape(
+        Path()..addOval(const Rect.fromLTRB(6, 13, 46, 27)),
+        _white,
+        edge: _ink,
+      );
+      a.oval(const Rect.fromLTRB(12, 17, 40, 23), metal);
+      a.line(14, 30, 19, 34, _white, 1.6);
+    case 'plate':
+      a.shape(
+        Path()..addOval(const Rect.fromLTRB(7, 6, 45, 42)),
+        _white,
+        edge: _ink,
+      );
+      a.oval(const Rect.fromLTRB(12, 11, 40, 37), _mint);
+      a.oval(const Rect.fromLTRB(15, 14, 37, 34), _cream);
+      a.star(26, 24, 5, _yellow);
+    case 'cup':
+      a.rounded(const Rect.fromLTRB(32, 17, 46, 31), 6, _pink, edge: _ink);
+      a.rounded(const Rect.fromLTRB(35, 20, 42, 28), 3, _white, edge: _ink);
+      a.shape(
+        Path()
+          ..moveTo(8, 13)
+          ..lineTo(36, 13)
+          ..lineTo(34, 34)
+          ..quadraticBezierTo(33, 40, 27, 40)
+          ..lineTo(17, 40)
+          ..quadraticBezierTo(11, 40, 10, 34)
+          ..close(),
+        _pink,
+        edge: _ink,
+      );
+      a.shape(
+        Path()..addOval(const Rect.fromLTRB(8, 9, 36, 17)),
+        _white,
+        edge: _ink,
+      );
+      a.star(22, 27, 5, _cream);
+    case 'apple':
+      a.line(26, 16, 28, 7, stem, 2.4);
+      a.oval(const Rect.fromLTRB(28, 6, 39, 12), leaf);
+      a.shape(
+        Path()
+          ..moveTo(26, 16)
+          ..cubicTo(8, 5, 3, 25, 14, 38)
+          ..quadraticBezierTo(19, 44, 26, 40)
+          ..quadraticBezierTo(33, 44, 38, 38)
+          ..cubicTo(49, 25, 44, 5, 26, 16)
+          ..close(),
+        _pink,
+        edge: _ink,
+      );
+      a.oval(const Rect.fromLTRB(14, 19, 20, 26), _white);
+    case 'banana':
+      a.shape(
+        Path()
+          ..moveTo(8, 18)
+          ..quadraticBezierTo(19, 31, 37, 15)
+          ..lineTo(39, 9)
+          ..lineTo(44, 11)
+          ..lineTo(43, 17)
+          ..cubicTo(39, 42, 14, 44, 7, 25)
+          ..quadraticBezierTo(4, 20, 8, 18)
+          ..close(),
+        _yellow,
+        edge: _ink,
+      );
+      a.canvas.drawPath(
+        Path()
+          ..moveTo(12, 25)
+          ..quadraticBezierTo(24, 34, 38, 21),
+        a.stroke(_cream, 1.8),
+      );
+      a.line(40, 10, 43, 11, stem, 2);
+    case 'orange':
+      a.oval(const Rect.fromLTRB(24, 6, 37, 13), leaf);
+      a.shape(
+        Path()..addOval(const Rect.fromLTRB(9, 10, 43, 42)),
+        orange,
+        edge: _ink,
+      );
+      a.oval(const Rect.fromLTRB(15, 16, 22, 21), _cream);
+      a.dot(34, 32, 1.2, _cream);
+      a.dot(30, 36, 1, _cream);
+      a.dot(36, 28, .9, _cream);
+    case 'pear':
+      a.line(26, 13, 29, 5, stem, 2.3);
+      a.oval(const Rect.fromLTRB(29, 6, 39, 11), leaf);
+      a.shape(
+        Path()
+          ..moveTo(26, 11)
+          ..cubicTo(17, 11, 19, 20, 13, 26)
+          ..cubicTo(6, 35, 14, 42, 26, 42)
+          ..cubicTo(38, 42, 46, 35, 39, 26)
+          ..cubicTo(33, 20, 35, 11, 26, 11)
+          ..close(),
+        const Color(0xFFB7D779),
+        edge: _ink,
+      );
+      a.line(21, 23, 17, 29, _white, 1.7);
+    case 'pan':
+      a.line(32, 24, 47, 14, _ink, 7);
+      a.line(36, 21, 46, 15, _violet, 3);
+      a.shape(
+        Path()..addOval(const Rect.fromLTRB(4, 17, 37, 39)),
+        _violet,
+        edge: _ink,
+      );
+      a.shape(Path()..addOval(const Rect.fromLTRB(4, 15, 37, 32)), _ink);
+      a.oval(const Rect.fromLTRB(8, 18, 33, 29), const Color(0xFF68708C));
+      a.line(11, 23, 16, 21, metal, 1.3);
+    case 'pot':
+      a.rounded(const Rect.fromLTRB(3, 21, 13, 28), 3, _mint, edge: _ink);
+      a.rounded(const Rect.fromLTRB(39, 21, 49, 28), 3, _mint, edge: _ink);
+      a.rounded(const Rect.fromLTRB(10, 16, 42, 41), 7, _mint, edge: _ink);
+      _potLid(a, _mint);
+      a.line(15, 26, 15, 32, _white, 1.7);
+    case 'lid':
+      a.canvas.save();
+      a.canvas.translate(-3, 7);
+      a.canvas.scale(1.12);
+      _potLid(a, _blue);
+      a.canvas.restore();
+    case 'kettle':
+      a.canvas.drawPath(
+        Path()
+          ..moveTo(16, 20)
+          ..cubicTo(13, 3, 40, 2, 38, 22),
+        a.stroke(_ink, 3.5),
+      );
+      a.shape(
+        Path()
+          ..moveTo(17, 35)
+          ..quadraticBezierTo(9, 33, 5, 19)
+          ..lineTo(12, 20)
+          ..quadraticBezierTo(13, 26, 19, 26)
+          ..close(),
+        _yellow,
+        edge: _ink,
+      );
+      a.rounded(const Rect.fromLTRB(14, 18, 46, 41), 10, _yellow, edge: _ink);
+      a.rounded(const Rect.fromLTRB(20, 16, 40, 21), 2.5, orange, edge: _ink);
+      a.rounded(const Rect.fromLTRB(27, 12, 33, 17), 2, _ink);
+      a.line(20, 28, 22, 25, _white, 1.8);
+  }
+}
+
+void _potLid(_Art a, Color color) {
+  a.shape(
+    Path()
+      ..moveTo(8, 19)
+      ..quadraticBezierTo(11, 10, 26, 10)
+      ..quadraticBezierTo(41, 10, 44, 19)
+      ..quadraticBezierTo(26, 27, 8, 19)
+      ..close(),
+    color,
+    edge: _ink,
+  );
+  a.rounded(const Rect.fromLTRB(21, 6, 31, 11), 2.5, _ink);
+  a.line(15, 17, 20, 15, _white, 1.5);
+}
+
+void _studyItem(_Art a, String id) {
+  switch (id) {
+    case 'pencil':
+    case 'marker':
+    case 'brush':
+    case 'ruler':
+      _stationery(a, id);
+    case 'workbook':
+      _ItemPainter._book(a, _yellow, id);
+    case 'atlas':
+      _ItemPainter._book(a, _blue, id);
+    case 'magazine':
+      _ItemPainter._book(a, _pink, id);
+    case 'notebook':
+      _ItemPainter._book(a, _violet, id);
+    case 'envelope':
+      a.rounded(const Rect.fromLTRB(5, 12, 47, 37), 4, _cream, edge: _ink);
+      a.line(7, 35, 21, 24, _ink, 1.2);
+      a.line(45, 35, 31, 24, _ink, 1.2);
+      a.shape(
+        Path()
+          ..moveTo(7, 14)
+          ..lineTo(23, 27)
+          ..quadraticBezierTo(26, 29, 29, 27)
+          ..lineTo(45, 14),
+        _white,
+        edge: _ink,
+      );
+      a.dot(26, 27, 3, _pink);
+    case 'folder':
+      a.polygon(
+        const [
+          Offset(6, 38),
+          Offset(6, 10),
+          Offset(21, 10),
+          Offset(26, 16),
+          Offset(44, 16),
+          Offset(44, 38),
+        ],
+        _yellow,
+        edge: _ink,
+      );
+      a.rounded(const Rect.fromLTRB(12, 18, 41, 31), 2, _white, edge: _ink);
+      a.polygon(
+        const [Offset(6, 38), Offset(11, 22), Offset(48, 22), Offset(44, 38)],
+        _yellow,
+        edge: _ink,
+      );
+      a.rounded(const Rect.fromLTRB(16, 27, 30, 32), 2, _cream);
+    case 'document':
+      a.rounded(const Rect.fromLTRB(11, 6, 41, 41), 2, _blue, edge: _ink);
+      a.polygon(
+        const [
+          Offset(8, 8),
+          Offset(30, 8),
+          Offset(38, 16),
+          Offset(38, 42),
+          Offset(8, 42),
+        ],
+        _white,
+        edge: _ink,
+      );
+      a.polygon(
+        const [Offset(30, 8), Offset(30, 16), Offset(38, 16)],
+        _blue,
+        edge: _ink,
+      );
+      a.line(14, 17, 23, 17, _blue, 2.4);
+      for (final y in [23.0, 28.0, 33.0]) {
+        a.line(14, y, y == 33 ? 26 : 32, y, _ink, 1.1);
+      }
+    case 'clipboard':
+      a.rounded(const Rect.fromLTRB(9, 7, 43, 43), 4, _mint, edge: _ink);
+      a.rounded(const Rect.fromLTRB(13, 12, 39, 39), 2, _white);
+      a.rounded(const Rect.fromLTRB(18, 5, 34, 14), 3, _violet, edge: _ink);
+      a.dot(26, 8, 1.2, _white);
+      for (final y in [21.0, 27.0, 33.0]) {
+        a.rounded(Rect.fromLTWH(17, y - 2, 4, 4), 1, _mint, edge: _ink);
+        a.line(25, y, 34, y, _ink, 1.1);
+      }
+  }
+}
+
+void _stationery(_Art a, String id) {
+  a.canvas.save();
+  a.canvas.translate(26, 24);
+  a.canvas.rotate(id == 'ruler' ? .58 : .45);
+  switch (id) {
+    case 'pencil':
+      a.polygon(
+        const [Offset(-4, 10), Offset(4, 10), Offset(0, 21)],
+        _cream,
+        edge: _ink,
+      );
+      a.polygon(const [Offset(-1.8, 16), Offset(1.8, 16), Offset(0, 21)], _ink);
+      a.rounded(const Rect.fromLTRB(-4, -19, 4, 12), 2, _yellow, edge: _ink);
+      a.rounded(const Rect.fromLTRB(-4, -20, 4, -13), 2, _pink, edge: _ink);
+      a.line(-1, -9, -1, 8, _cream, 1.4);
+    case 'marker':
+      a.rounded(const Rect.fromLTRB(-5, -15, 5, 20), 3, _white, edge: _ink);
+      a.rounded(const Rect.fromLTRB(-6, -19, 6, -4), 3, _pink, edge: _ink);
+      a.line(3, -15, 3, -7, _cream, 1.5);
+      a.rounded(const Rect.fromLTRB(-3, 3, 3, 14), 2, _pink);
+    case 'brush':
+      a.shape(
+        Path()
+          ..moveTo(-4, -4)
+          ..quadraticBezierTo(-8, -10, 0, -20)
+          ..quadraticBezierTo(1, -15, 5, -12)
+          ..quadraticBezierTo(9, -8, 4, -4)
+          ..close(),
+        const Color(0xFFAA7865),
+        edge: _ink,
+      );
+      a.shape(
+        Path()
+          ..moveTo(-3.5, -1)
+          ..lineTo(3.5, -1)
+          ..quadraticBezierTo(4, 11, 2, 19)
+          ..quadraticBezierTo(0, 22, -2, 19)
+          ..quadraticBezierTo(-4, 11, -3.5, -1)
+          ..close(),
+        _mint,
+        edge: _ink,
+      );
+      a.rounded(const Rect.fromLTRB(-5, -6, 5, 0), 1.4, _blue, edge: _ink);
+    case 'ruler':
+      a.rounded(const Rect.fromLTRB(-7, -20, 7, 20), 2, _blue, edge: _ink);
+      for (var i = 0; i < 8; i++) {
+        final y = -16.0 + i * 4.5;
+        a.line(-6, y, i.isEven ? 0 : -3, y, _ink, 1);
+      }
+      a.dot(3, 15, 1.5, _white);
+  }
+  a.canvas.restore();
 }
 
 class _ItemPainter extends CustomPainter {
@@ -423,6 +1048,21 @@ class _ItemPainter extends CustomPainter {
         _book(a, _yellow, id);
       case 'songbook':
         _book(a, _pink, id);
+      case 'pencil':
+      case 'marker':
+      case 'brush':
+      case 'ruler':
+      case 'workbook':
+      case 'atlas':
+      case 'magazine':
+      case 'notebook':
+      case 'envelope':
+      case 'folder':
+      case 'document':
+      case 'clipboard':
+        _studyItem(a, id);
+      default:
+        _kitchenItem(a, id);
     }
     canvas.restore();
   }
@@ -637,7 +1277,7 @@ class _ItemPainter extends CustomPainter {
     }
   }
 
-  void _book(_Art a, Color color, String cover) {
+  static void _book(_Art a, Color color, String cover) {
     a.canvas.save();
     a.canvas.translate(26, 24);
     a.canvas.rotate(cover == 'comic' || cover == 'picturebook' ? -.13 : .13);
@@ -686,6 +1326,31 @@ class _ItemPainter extends CustomPainter {
             ..quadraticBezierTo(9, -7, 8, -3),
           a.stroke(_ink, 1.6),
         );
+      case 'workbook':
+        a.rounded(const Rect.fromLTRB(-6, -12, 12, 9), 2, _cream);
+        for (final y in [-7.0, -2.0, 3.0]) {
+          a.line(-3, y, -1, y + 2, _ink, 1);
+          a.line(-1, y + 2, 2, y - 1, _ink, 1);
+          a.line(5, y, 9, y, _ink, 1);
+        }
+      case 'atlas':
+        a.dot(3, -2, 9, _cream);
+        a.oval(const Rect.fromLTRB(-2, -11, 8, 7), _mint);
+        a.line(-5, -2, 11, -2, _ink, 1);
+        a.line(3, -10, 3, 6, _ink, 1);
+      case 'magazine':
+        a.line(-6, -11, 12, -11, _cream, 2.8);
+        a.rounded(const Rect.fromLTRB(-6, -7, 12, 3), 2, _blue);
+        a.star(3, -2, 4, _white);
+        a.line(-6, 7, 12, 7, _white, 1.2);
+        a.line(-6, 10, 6, 10, _white, 1.2);
+      case 'notebook':
+        for (final y in [-13.0, -6.0, 1.0, 8.0]) {
+          a.line(-19, y, -12, y, _ink, 2);
+          a.dot(-12, y, 1, _cream);
+        }
+        a.rounded(const Rect.fromLTRB(-5, -9, 11, 3), 2, _white);
+        a.line(-2, -3, 8, -3, _violet, 1.4);
     }
     a.canvas.restore();
   }

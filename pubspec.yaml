@@ -1,7 +1,7 @@
 name: ljy_app_game
 description: 佳游离线游戏大厅
 publish_to: none
-version: 1.0.2+3
+version: 1.0.3+4
 
 environment:
   sdk: ^3.14.2
