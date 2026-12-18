@@ -57,26 +57,53 @@ class _TidyShopState extends State<TidyShop> {
       return SafeArea(
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 760),
+            constraints: const BoxConstraints(maxWidth: 1400),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               child: Column(
                 children: [
                   Row(
                     children: [
-                      IconButton(
+                      TidyBackButton(
                         tooltip: '返回菜单',
                         onPressed: widget.onClose,
-                        icon: const Icon(Icons.arrow_back_rounded),
                       ),
+                      const SizedBox(width: 8),
                       Expanded(child: Text('星星商店', style: theme.headlineSmall)),
-                      const Icon(Icons.star_rounded, color: Color(0xffae6200)),
-                      Text(
-                        '${state.stars} 星',
-                        key: const ValueKey('tidy-shop-balance'),
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: const Color(0xffffe29b),
+                          borderRadius: BorderRadius.circular(24),
+                          border: Border.all(color: const Color(0xffd08a23)),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 4,
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(
+                                Icons.star_rounded,
+                                color: Color(0xff985300),
+                                size: 26,
+                              ),
+                              const SizedBox(width: 6),
+                              Text(
+                                '${state.stars} 星',
+                                key: const ValueKey('tidy-shop-balance'),
+                                style: theme.titleLarge?.copyWith(
+                                  color: const Color(0xff633300),
+                                  fontWeight: FontWeight.w900,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
                     ],
                   ),
+                  const SizedBox(height: 8),
                   Expanded(
                     child: LayoutBuilder(
                       builder: (context, constraints) => Row(
@@ -110,27 +137,7 @@ class _TidyShopState extends State<TidyShop> {
                             ),
                           ),
                           const SizedBox(width: 8),
-                          Expanded(
-                            child: ListView.builder(
-                              key: ValueKey(_category),
-                              primary: false,
-                              itemCount: goods.isEmpty ? 1 : goods.length,
-                              itemBuilder: (context, index) {
-                                if (goods.isEmpty) {
-                                  return Padding(
-                                    padding: const EdgeInsets.all(12),
-                                    child: Text(
-                                      _category == _ShopCategory.collection
-                                          ? '还没有收藏，兑换后会显示在这里。'
-                                          : '这个分类暂无商品。',
-                                    ),
-                                  );
-                                }
-                                final entry = goods[index];
-                                return _goodCard(entry.key, entry.value);
-                              },
-                            ),
-                          ),
+                          Expanded(child: _goodsGrid(goods)),
                         ],
                       ),
                     ),
@@ -143,6 +150,65 @@ class _TidyShopState extends State<TidyShop> {
       );
     },
   );
+
+  Widget _goodsGrid(List<MapEntry<String, ShopGood>> goods) {
+    if (goods.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.all(12),
+        child: Text(
+          _category == _ShopCategory.collection
+              ? '还没有收藏，兑换后会显示在这里。'
+              : '这个分类暂无商品。',
+        ),
+      );
+    }
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const gap = 10.0;
+        final columns = ((constraints.maxWidth + gap) / (172 + gap))
+            .floor()
+            .clamp(1, 5)
+            .toInt();
+        final cardWidth =
+            (constraints.maxWidth - (columns - 1) * gap) / columns;
+        final artHeight = (constraints.maxHeight * 0.34)
+            .clamp(80.0, 158.0)
+            .toDouble();
+        return ListView(
+          key: ValueKey(_category),
+          primary: false,
+          children: [
+            for (var start = 0; start < goods.length; start += columns)
+              Padding(
+                padding: const EdgeInsets.only(bottom: gap),
+                child: IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (
+                        var index = start;
+                        index < start + columns && index < goods.length;
+                        index++
+                      ) ...[
+                        if (index > start) const SizedBox(width: gap),
+                        SizedBox(
+                          width: cardWidth,
+                          child: _goodCard(
+                            goods[index].key,
+                            goods[index].value,
+                            artHeight,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
 
   Widget _categoryButton(_ShopCategory category) {
     final selected = _category == category;
@@ -170,7 +236,7 @@ class _TidyShopState extends State<TidyShop> {
     );
   }
 
-  Widget _goodCard(String id, ShopGood good) {
+  Widget _goodCard(String id, ShopGood good, double artHeight) {
     final state = widget.state;
     final owned = state.ownedGoods.contains(id);
     final canAfford = state.stars >= good.price;
@@ -179,50 +245,40 @@ class _TidyShopState extends State<TidyShop> {
     final hint = good.decorationArt != null
         ? (owned ? '可在我的空间自由摆放' : '兑换后可在我的空间自由摆放')
         : good.wearable != null
-        ? (owned ? '可在我的空间为卧室角色穿戴' : '兑换后可在我的空间为卧室角色换装')
+        ? '可在「我的空间 → 我的物品」穿戴'
+        : id == 'cat_sticker'
+        ? '可在「我的空间 → 我的物品」查看'
         : good.character != null
-        ? (owned ? '可在我的空间选择此伙伴' : '兑换后可在我的空间选择此伙伴')
+        ? (owned ? '可在选关页选择此伙伴' : '兑换后可在选关页选择此伙伴')
         : room != null && good.itemId != null
-        ? (owned ? '从下一局${room.label}开始加入整理' : '兑换后从下一局${room.label}开始加入整理')
+        ? (owned ? '「${room.label}」下一局必定出现' : '兑换后，「${room.label}」下一局必定出现')
         : null;
     return Card(
       key: ValueKey('tidy-shop-$id'),
+      margin: EdgeInsets.zero,
       child: Padding(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.all(10),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SizedBox(
-                  width: 40,
-                  height: 44,
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: _picture(id, good),
-                  ),
+            SizedBox(
+              height: artHeight,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.secondaryContainer,
+                  borderRadius: BorderRadius.circular(12),
                 ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        good.name,
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                      Text(
-                        hint == null
-                            ? '${good.price} 星'
-                            : '兑换价：${good.price} 星',
-                      ),
-                      if (hint != null) Text(hint),
-                    ],
-                  ),
+                child: Padding(
+                  padding: const EdgeInsets.all(8),
+                  child: ExcludeSemantics(child: _picture(id, good)),
                 ),
-              ],
+              ),
             ),
+            const SizedBox(height: 8),
+            Text(good.name, style: Theme.of(context).textTheme.titleMedium),
+            Text(hint == null ? '${good.price} 星' : '兑换价：${good.price} 星'),
+            if (hint != null) Text(hint),
+            const Spacer(),
             const SizedBox(height: 8),
             if (confirming) ...[
               Text('花费 ${good.price} 星兑换${good.name}？'),
@@ -258,34 +314,19 @@ class _TidyShopState extends State<TidyShop> {
   }
 
   Widget _picture(String id, ShopGood good) {
-    if (good.decorationArt case final art?) return ItemArt(id: art);
-    if (good.wearable case (:final art, slot: _)) {
-      return switch (art) {
-        WearableArt.starClip => const Icon(
-          Icons.star_rounded,
-          color: Color(0xffae6200),
-        ),
-        WearableArt.blueScarf => const Icon(
-          Icons.checkroom_rounded,
-          color: Color(0xff2264ae),
-        ),
-      };
+    if (good.character case final character?) {
+      return CompanionArt(character: character, outfit: const {});
     }
-    return switch (good.character) {
-      TaskCharacter.bear => const Icon(
-        Icons.pets_rounded,
-        color: Color(0xff914e2b),
-      ),
-      TaskCharacter.rabbit => const Icon(
-        Icons.pets_rounded,
-        color: Color(0xffaa4973),
-      ),
-      _ when id == 'cat_sticker' => const SizedBox(
-        width: 56,
-        height: 44,
-        child: FittedBox(child: CatArt()),
-      ),
-      _ => const Icon(Icons.collections_bookmark_rounded),
-    };
+    if (good.wearable case (:final slot, art: _)) {
+      return PersonalAvatarArt(outfit: {slot: id});
+    }
+    final itemArt = good.decorationArt ?? good.itemId;
+    return FittedBox(
+      child: itemArt != null
+          ? ItemArt(id: itemArt)
+          : id == 'cat_sticker'
+          ? const CatArt()
+          : const Icon(Icons.collections_bookmark_rounded),
+    );
   }
 }

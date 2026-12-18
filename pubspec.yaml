@@ -1,7 +1,7 @@
 name: ljy_app_game
 description: 佳游
 publish_to: none
-version: 1.0.9+10
+version: 1.0.10+11
 
 environment:
   sdk: ^3.14.2

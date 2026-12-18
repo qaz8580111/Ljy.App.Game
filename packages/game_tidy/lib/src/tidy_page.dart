@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart' show DragStartBehavior;
@@ -36,12 +37,42 @@ class TidyPage extends StatefulWidget {
   State<TidyPage> createState() => _TidyPageState();
 }
 
-class _TidyPageState extends State<TidyPage> {
+class _TidyPageState extends State<TidyPage>
+    with SingleTickerProviderStateMixin {
+  late final _patrol = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 2800),
+  );
   final _scene = GlobalKey();
+  final _taskCharacter = GlobalKey();
+  Offset? _taskCompletionSpot;
+  bool _settingsOpen = false;
   ({String id, int generation, Offset grab, Offset center})? _drag;
   Size? _viewport;
 
+  Round? _patrolRound;
+  Timer? _patrolPause;
+  bool _returning = false;
   _TidyView _view = _TidyView.home;
+
+  @override
+  void dispose() {
+    _patrolPause?.cancel();
+    _patrol.dispose();
+    super.dispose();
+  }
+
+  void _stopPatrol() {
+    _patrolPause?.cancel();
+    _patrolPause = null;
+    _patrol.stop();
+  }
+
+  void _clearPatrol() {
+    _stopPatrol();
+    _patrolRound = null;
+    _taskCompletionSpot = null;
+  }
 
   static Widget _art(Room room) => switch (room) {
     Room.bedroom => const RoomArt(),
@@ -50,11 +81,13 @@ class _TidyPageState extends State<TidyPage> {
   };
 
   void _openHome() => setState(() {
+    _clearPatrol();
     _drag = null;
     _view = _TidyView.home;
   });
 
   void _startRound(TidyState state, {Room? room}) {
+    _clearPatrol();
     state.newRound(room: room);
     setState(() {
       _drag = null;
@@ -109,10 +142,12 @@ class _TidyPageState extends State<TidyPage> {
       children: [
         Align(
           alignment: Alignment.centerRight,
-          child: IconButton.filledTonal(
+          child: TidyBackButton(
             tooltip: '返回大厅',
-            onPressed: state.active ? widget.onExit : null,
-            icon: const Icon(Icons.home_rounded),
+            onPressed: () {
+              if (state.active) widget.onExit();
+            },
+            home: true,
           ),
         ),
         ConstrainedBox(
@@ -206,14 +241,12 @@ class _TidyPageState extends State<TidyPage> {
       children: [
         Row(
           children: [
-            IconButton(
-              tooltip: '返回菜单',
-              onPressed: _openHome,
-              icon: const Icon(Icons.arrow_back_rounded),
-            ),
+            TidyBackButton(tooltip: '返回菜单', onPressed: _openHome),
+            const SizedBox(width: 8),
             Text('选择场景', style: Theme.of(context).textTheme.headlineSmall),
           ],
         ),
+        _companionPicker(state),
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -232,6 +265,24 @@ class _TidyPageState extends State<TidyPage> {
         ),
       ],
     ),
+  );
+
+  Widget _companionPicker(TidyState state) => Wrap(
+    key: const ValueKey('tidy-select-character'),
+    alignment: WrapAlignment.center,
+    crossAxisAlignment: WrapCrossAlignment.center,
+    spacing: 8,
+    children: [
+      const Text('关卡伙伴'),
+      for (final companion in state.availableCharacters)
+        ChoiceChip(
+          label: Text(companion.label),
+          selected: companion == state.character,
+          onSelected: state.active
+              ? (_) => state.selectCharacter(companion)
+              : null,
+        ),
+    ],
   );
 
   Widget _choice({
@@ -327,6 +378,11 @@ class _TidyPageState extends State<TidyPage> {
   }
 
   Future<void> _settings(TidyState state) async {
+    _patrol.stop();
+    setState(() {
+      _settingsOpen = true;
+      _drag = null;
+    });
     final action = await showDialog<_GameAction>(
       context: context,
       builder: (context) => SimpleDialog(
@@ -336,7 +392,6 @@ class _TidyPageState extends State<TidyPage> {
           for (final (label, icon, action) in const [
             ('继续游戏', Icons.play_arrow_rounded, null),
             ('重新开始', Icons.replay_rounded, _GameAction.restart),
-            ('主菜单', Icons.grid_view_rounded, _GameAction.menu),
           ])
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 3),
@@ -346,10 +401,18 @@ class _TidyPageState extends State<TidyPage> {
                 () => Navigator.pop(context, action),
               ),
             ),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 3),
+            child: TidyBackButton(
+              tooltip: '主菜单',
+              onPressed: () => Navigator.pop(context, _GameAction.menu),
+            ),
+          ),
         ],
       ),
     );
     if (!mounted) return;
+    setState(() => _settingsOpen = false);
     switch (action) {
       case _GameAction.menu:
         _openHome();
@@ -376,12 +439,14 @@ class _TidyPageState extends State<TidyPage> {
     setState(() => _drag = null);
     if (release == null) return;
     if (drag.id == _taskProp) {
-      final delta = _roomPoint(release) - _characterSpot;
-      final viewport = _viewport!;
-      final scaleX = viewport.width / roomSize.width;
-      final scaleY = viewport.height / roomSize.height;
-      if (Offset(delta.dx * scaleX, delta.dy * scaleY).distance <=
-          _characterSize.width / 2 * math.min(scaleX, scaleY)) {
+      final target =
+          _taskCharacter.currentContext?.findRenderObject() as RenderBox?;
+      if (target == null || !widget.state.canMove(drag.generation)) return;
+      final hit = (Offset.zero & target.size).inflate(4);
+      if (hit.contains(target.globalToLocal(release))) {
+        _taskCompletionSpot = _roomPoint(
+          target.localToGlobal(target.size.center(Offset.zero)),
+        );
         widget.state.deliverRoomTask(drag.generation);
       }
     } else {
@@ -394,6 +459,7 @@ class _TidyPageState extends State<TidyPage> {
     listenable: widget.state,
     builder: (context, _) {
       final state = widget.state;
+      _syncPatrol(state);
       return SizedBox.expand(
         child: ColoredBox(
           color: const Color(0xfffff4df),
@@ -564,10 +630,11 @@ class _TidyPageState extends State<TidyPage> {
                   ? 10
                   : 6,
             ),
-            _actionButton(
-              '主菜单',
-              Icons.grid_view_rounded,
-              state.active ? () => _openHome() : null,
+            TidyBackButton(
+              tooltip: '主菜单',
+              onPressed: () {
+                if (state.active) _openHome();
+              },
             ),
           ],
         ),
@@ -693,9 +760,7 @@ class _TidyPageState extends State<TidyPage> {
           scaleX: spriteSize.width / itemSize.width,
           scaleY: spriteSize.height / itemSize.height,
           child: _sprite(
-            state.round.itemArtId(
-              id == _taskProp ? state.character.requestItem : id,
-            ),
+            id == _taskProp ? state.taskProp.artId : state.round.itemArtId(id),
           ),
         ),
       );
@@ -735,6 +800,62 @@ class _TidyPageState extends State<TidyPage> {
     },
   );
 
+  void _syncPatrol(TidyState state) {
+    if (_view != _TidyView.game ||
+        state.reviewing ||
+        !state.catTask ||
+        state.roomTask != RoomTask.waiting) {
+      _stopPatrol();
+      return;
+    }
+    if (_patrolRound != state.round) {
+      _patrolRound = state.round;
+      _returning = false;
+      _patrol.reset();
+    }
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _stopPatrol();
+      if (_patrol.value != 1) _patrol.value = 1;
+    } else if (!state.active || _settingsOpen || _drag?.id == _taskProp) {
+      _stopPatrol();
+    } else if (!_patrol.isAnimating && _patrolPause == null) {
+      _walkPatrolLeg();
+    }
+  }
+
+  void _walkPatrolLeg() {
+    final atEnd = _returning ? _patrol.isDismissed : _patrol.isCompleted;
+    if (atEnd) {
+      // 两段路线之间留出静止时间，方便玩家交付道具。
+      _patrolPause = Timer(const Duration(milliseconds: 650), () {
+        _patrolPause = null;
+        _returning = !_returning;
+        _walkPatrolLeg();
+      });
+      return;
+    }
+    final leg = _returning ? _patrol.reverse() : _patrol.forward();
+    leg.then((_) => _walkPatrolLeg());
+  }
+
+  static final _patrolPath = TweenSequence<Offset>([
+    TweenSequenceItem(
+      tween: Tween(begin: const Offset(525, 292), end: const Offset(415, 340)),
+      weight: 1,
+    ),
+    TweenSequenceItem(
+      tween: Tween(begin: const Offset(415, 340), end: const Offset(295, 315)),
+      weight: 1,
+    ),
+    TweenSequenceItem(
+      tween: Tween(
+        begin: const Offset(295, 315),
+        end: const Offset(365, 275),
+      ).chain(CurveTween(curve: Curves.easeOut)),
+      weight: 1,
+    ),
+  ]);
+
   Widget _taskScene(
     TidyState state,
     Widget Function(String) sprite,
@@ -750,62 +871,74 @@ class _TidyPageState extends State<TidyPage> {
       _characterSize.width * scale / scaleX,
       _characterSize.height * scale / scaleY,
     );
-    return TweenAnimationBuilder<double>(
-      key: ValueKey((state.round, state.roomTask)),
-      tween: Tween(begin: 0, end: 1),
-      duration: reducedMotion
-          ? Duration.zero
-          : Duration(milliseconds: waiting ? 650 : 760),
-      builder: (context, progress, characterArt) {
-        final t = reducedMotion ? 1.0 : progress;
-        final hop = t == 1 ? 0.0 : math.sin(math.pi * t);
-        final showPrompt = !waiting || t == 1;
-        return Stack(
-          children: [
-            Positioned(
-              left:
-                  _characterSpot.dx -
-                  size.width / 2 +
-                  (waiting ? 96 * (1 - Curves.easeOut.transform(t)) : 0),
-              top: _characterSpot.dy - size.height / 2 - hop * 24,
-              width: size.width,
-              height: size.height,
-              child: Transform.scale(
-                scale: waiting ? 1 : 1 + .22 * hop,
-                child: characterArt,
-              ),
+    final catWalking = waiting && state.catTask;
+    final characterArt = IgnorePointer(
+      key: _taskCharacter,
+      child: KeyedSubtree(
+        key: const ValueKey('tidy-task-character'),
+        child: CompanionArt(
+          character: character,
+          outfit: state.outfitFor(character),
+        ),
+      ),
+    );
+    Widget scene(BuildContext context, double progress, Widget? art) {
+      final t = reducedMotion ? 1.0 : progress;
+      final hop = t == 1 || catWalking ? 0.0 : math.sin(math.pi * t);
+      final spot = catWalking
+          ? _patrolPath.transform(t)
+          : (state.catTask ? _taskCompletionSpot : null) ?? _characterSpot;
+      final showPrompt = catWalking || !waiting || t == 1;
+      return Stack(
+        children: [
+          Positioned(
+            left:
+                spot.dx -
+                size.width / 2 +
+                (waiting && !catWalking
+                    ? 96 * (1 - Curves.easeOut.transform(t))
+                    : 0),
+            top: spot.dy - size.height / 2 - hop * 24,
+            width: size.width,
+            height: size.height,
+            child: Transform.scale(
+              scale: waiting ? 1 : 1 + .22 * hop,
+              child: art,
             ),
-            if (showPrompt)
-              Positioned(
-                right: 38,
-                top: 40,
-                width: 111,
-                child: IgnorePointer(
-                  child: Transform.scale(
-                    scale: waiting ? 1 : 1 + .14 * hop,
-                    child: Semantics(
-                      liveRegion: true,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: waiting
-                              ? const Color(0xfffffcf4)
-                              : const Color(0xffffda78),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: const Color(0xffc27b32)),
+          ),
+          if (showPrompt)
+            Positioned(
+              right: state.catTask ? null : 38,
+              left: state.catTask
+                  ? (spot.dx - 55.5).clamp(0.0, roomSize.width - 111)
+                  : null,
+              top: state.catTask ? spot.dy - size.height / 2 - 49 : 40,
+              width: 111,
+              child: IgnorePointer(
+                child: Transform.scale(
+                  scale: waiting ? 1 : 1 + .14 * hop,
+                  child: Semantics(
+                    liveRegion: true,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: waiting
+                            ? const Color(0xfffffcf4)
+                            : const Color(0xffffda78),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: const Color(0xffc27b32)),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 4,
                         ),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 4,
-                          ),
-                          child: Text(
-                            waiting ? character.requestLine : '任务完成 · +1 星',
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(
-                              color: Color(0xff51324c),
-                              fontSize: 14,
-                              fontWeight: FontWeight.bold,
-                            ),
+                        child: Text(
+                          waiting ? state.taskRequest : '任务完成 · +1 星',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            color: Color(0xff51324c),
+                            fontSize: 14,
+                            fontWeight: FontWeight.bold,
                           ),
                         ),
                       ),
@@ -813,18 +946,28 @@ class _TidyPageState extends State<TidyPage> {
                   ),
                 ),
               ),
-            if (waiting && showPrompt)
-              _item(state, _taskProp, _propSpot, sprite(_taskProp), hitSize),
-          ],
-        );
-      },
-      child: IgnorePointer(
-        key: const ValueKey('tidy-task-character'),
-        child: CompanionArt(
-          character: character,
-          outfit: state.outfitFor(character),
-        ),
-      ),
+            ),
+          if (waiting && showPrompt)
+            _item(state, _taskProp, _propSpot, sprite(_taskProp), hitSize),
+        ],
+      );
+    }
+
+    if (catWalking) {
+      return AnimatedBuilder(
+        animation: _patrol,
+        builder: (context, child) => scene(context, _patrol.value, child),
+        child: characterArt,
+      );
+    }
+    return TweenAnimationBuilder<double>(
+      key: ValueKey((state.round, state.roomTask)),
+      tween: Tween(begin: 0, end: 1),
+      duration: reducedMotion
+          ? Duration.zero
+          : Duration(milliseconds: waiting ? 650 : 760),
+      builder: scene,
+      child: characterArt,
     );
   }
 
@@ -842,7 +985,7 @@ class _TidyPageState extends State<TidyPage> {
     top: center.dy - hitSize.height / 2,
     child: Semantics(
       label: id == _taskProp
-          ? '任务道具：${state.round.itemDetails(state.character.requestItem).name}'
+          ? '任务道具：${state.taskProp.name}'
           : state.round.itemDetails(id).name,
       child: GestureDetector(
         key: ValueKey('tidy-item-$id'),
@@ -851,6 +994,7 @@ class _TidyPageState extends State<TidyPage> {
         onPanStart: (details) {
           final generation = state.dragGeneration;
           if (_drag != null || !state.canMove(generation)) return;
+          if (id == _taskProp) _patrol.stop();
           final grab = _roomPoint(details.globalPosition) - center;
           setState(
             () => _drag = (

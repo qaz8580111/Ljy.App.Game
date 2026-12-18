@@ -8,6 +8,12 @@ import 'shop_catalog.dart';
 
 enum RoomTask { hidden, waiting, completed }
 
+const _catTaskProps = [
+  (artId: 'rainbow_ball', name: '彩虹球'),
+  (artId: 'star_plate', name: '星星盘'),
+  (artId: 'moon_notebook', name: '月亮笔记本'),
+];
+
 class TidyState extends ChangeNotifier {
   TidyState({
     required this.round,
@@ -24,6 +30,7 @@ class TidyState extends ChangeNotifier {
   }) : _decorPositions = {...decorPositions},
        _ownedGoods = {...ownedGoods},
        _activityTrigger = 1 + random.nextInt(3) {
+    _catTaskPropIndex = random.nextInt(_catTaskProps.length);
     for (final candidate in availableCharacters) {
       if (candidate.name == selectedCharacter) _character = candidate;
       final outfit = <WearableSlot, String>{};
@@ -56,6 +63,26 @@ class TidyState extends ChangeNotifier {
   final _placedForActivity = <String>{};
   RoomTask _roomTask = RoomTask.hidden;
   RoomTask get roomTask => _roomTask;
+
+  late int _catTaskPropIndex;
+  ({String artId, String name}) get taskProp => catTask
+      ? _catTaskProps[_catTaskPropIndex]
+      : (
+          artId: round.itemArtId(_character.requestItem),
+          name: round.itemDetails(_character.requestItem).name,
+        );
+
+  bool get catTask => _character == TaskCharacter.cat;
+  String get taskRequest => catTask
+      ? '${_character.label}：可以把${taskProp.name}给我吗？'
+      : _character.requestLine;
+
+  // 在剩余候选中抽取，让相邻两局的请求不同。
+  void _chooseCatTaskProp() {
+    final previous = _catTaskPropIndex;
+    final index = random.nextInt(_catTaskProps.length - 1);
+    _catTaskPropIndex = index >= previous ? index + 1 : index;
+  }
 
   void setActive(bool value) {
     if (active == value) return;
@@ -193,6 +220,7 @@ class TidyState extends ChangeNotifier {
     );
     reviewing = false;
     _activityTrigger = 1 + random.nextInt(3);
+    if (catTask) _chooseCatTaskProp();
     _placedForActivity.clear();
     _roomTask = RoomTask.hidden;
     dragGeneration++;

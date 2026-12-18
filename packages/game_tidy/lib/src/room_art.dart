@@ -5,6 +5,42 @@ import 'package:flutter/material.dart';
 import 'rules.dart';
 import 'shop_catalog.dart';
 
+class TidyBackButton extends StatelessWidget {
+  const TidyBackButton({
+    super.key,
+    required this.tooltip,
+    required this.onPressed,
+    this.home = false,
+  });
+
+  final String tooltip;
+  final VoidCallback onPressed;
+  final bool home;
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    message: tooltip,
+    excludeFromSemantics: true,
+    child: FilledButton.icon(
+      onPressed: onPressed,
+      style: FilledButton.styleFrom(
+        backgroundColor: const Color(0xffffd66e),
+        foregroundColor: const Color(0xff51324c),
+        minimumSize: const Size(48, 48),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        side: const BorderSide(color: Color(0xffad6426), width: 2),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+      ),
+      icon: Icon(
+        home ? Icons.home_rounded : Icons.arrow_back_rounded,
+        size: 24,
+      ),
+      label: Text(tooltip),
+    ),
+  );
+}
+
 class RoomArt extends StatelessWidget {
   const RoomArt({super.key});
 

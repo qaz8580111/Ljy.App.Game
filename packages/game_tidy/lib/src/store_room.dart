@@ -20,7 +20,6 @@ class StoreRoom extends StatefulWidget {
 class _StoreRoomState extends State<StoreRoom> {
   String? _dragging;
   Offset? _preview;
-  bool _wardrobeOpen = false;
 
   void _clearDrag() => setState(() {
     _dragging = null;
@@ -32,44 +31,29 @@ class _StoreRoomState extends State<StoreRoom> {
     listenable: widget.state,
     builder: (context, _) {
       final state = widget.state;
-      final character = state.character;
       final outfit = state.avatarOutfit;
       final decorations = state.ownedDecorations;
       return SafeArea(
         child: Column(
           children: [
-            Row(
-              children: [
-                IconButton(
-                  tooltip: '返回菜单',
-                  onPressed: widget.onClose,
-                  icon: const Icon(Icons.arrow_back_rounded),
-                ),
-                Expanded(
-                  child: Text(
-                    '我的空间',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.titleMedium,
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+              child: Row(
+                children: [
+                  TidyBackButton(tooltip: '返回菜单', onPressed: widget.onClose),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      '我的空间',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
                   ),
-                ),
-                TextButton(
-                  key: const ValueKey('tidy-wardrobe-open'),
-                  onPressed: () => setState(() {
-                    _wardrobeOpen = !_wardrobeOpen;
-                  }),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Text('卧室换装 / 关卡伙伴'),
-                      Icon(
-                        _wardrobeOpen ? Icons.expand_less : Icons.expand_more,
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
+            _belongings(state, outfit),
             if (decorations.isEmpty)
               const Padding(
                 padding: EdgeInsets.fromLTRB(12, 0, 12, 6),
@@ -79,33 +63,7 @@ class _StoreRoomState extends State<StoreRoom> {
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
-            Expanded(
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final sideBySide =
-                      constraints.maxWidth >= 520 &&
-                      constraints.maxWidth > constraints.maxHeight;
-                  return Flex(
-                    direction: sideBySide ? Axis.horizontal : Axis.vertical,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Expanded(flex: 3, child: _room(outfit, decorations)),
-                      if (_wardrobeOpen)
-                        if (sideBySide)
-                          SizedBox(
-                            width: (constraints.maxWidth * .32).clamp(
-                              196.0,
-                              280.0,
-                            ),
-                            child: _wardrobe(character, outfit),
-                          )
-                        else
-                          Expanded(child: _wardrobe(character, outfit)),
-                    ],
-                  );
-                },
-              ),
-            ),
+            Expanded(child: _room(outfit, decorations)),
           ],
         ),
       );
@@ -148,48 +106,32 @@ class _StoreRoomState extends State<StoreRoom> {
         },
       );
 
-  Widget _wardrobe(TaskCharacter character, Map<WearableSlot, String> outfit) {
-    final state = widget.state;
-    final ownedGoods = state.ownedGoods;
-    final wearables = shopGoods.entries.where(
-      (entry) => entry.value.wearable != null && ownedGoods.contains(entry.key),
-    );
-    return Material(
-      color: const Color(0xfffffcf4),
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text('关卡伙伴'),
-            const Text('只在关卡中登场，不会替换卧室角色。'),
-            Wrap(
-              key: const ValueKey('tidy-select-character'),
-              spacing: 8,
-              children: [
-                for (final companion in state.availableCharacters)
-                  ChoiceChip(
-                    label: Text(companion.label),
-                    selected: companion == character,
-                    onSelected: state.active
-                        ? (_) => state.selectCharacter(companion)
-                        : null,
-                  ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            const Text('卧室角色换装'),
-            if (wearables.isEmpty)
-              const Text('还没有饰品或服饰，去星星商店兑换吧。')
+  Widget _belongings(TidyState state, Map<WearableSlot, String> outfit) {
+    final visible = shopGoods.entries
+        .where(
+          (entry) =>
+              state.ownedGoods.contains(entry.key) &&
+              (entry.value.wearable != null || entry.key == 'cat_sticker'),
+        )
+        .toList();
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      child: Row(
+        spacing: 8,
+        children: [
+          const Text('我的物品'),
+          if (visible.isEmpty) const Text('还没有贴纸或衣饰'),
+          for (final entry in visible)
+            if (entry.value.wearable != null)
+              _wearableAction(outfit, entry)
             else
-              Wrap(
-                spacing: 8,
-                children: [
-                  for (final entry in wearables) _wearableAction(outfit, entry),
-                ],
+              Chip(
+                key: ValueKey('tidy-space-${entry.key}'),
+                avatar: const FittedBox(child: CatArt()),
+                label: Text(entry.value.name),
               ),
-          ],
-        ),
+        ],
       ),
     );
   }
