@@ -151,48 +151,70 @@ Offset clampPosition(Offset point, Size size) => Offset(
   point.dy.clamp(size.height / 2, roomSize.height - size.height / 2),
 );
 
+const extraItems = <String, ({String name, Storage storage, String artId})>{
+  'rainbow_ball': (name: '彩虹皮球', storage: Storage.toys, artId: 'rainbow_ball'),
+  'star_plate': (name: '星星餐盘', storage: Storage.dishes, artId: 'star_plate'),
+  'moon_notebook': (
+    name: '月亮笔记本',
+    storage: Storage.studyBooks,
+    artId: 'moon_notebook',
+  ),
+};
+
 class Round {
-  Round._(this.room, this.difficulty, this.task, this.positions);
+  Round._(this.room, this.difficulty, this.positions);
 
   factory Round.generate(
     Random random, {
     Room room = Room.bedroom,
     Difficulty difficulty = Difficulty.standard,
+    Iterable<String> unlockedItems = const [],
   }) {
     final pool =
         items.keys
             .where((id) => room.categories.contains(items[id]!.storage))
             .toList()
           ..shuffle(random);
-    final used = <Storage>{};
-    final ids = pool.where((id) => used.add(items[id]!.storage)).toList();
     final count =
         difficulty.minItems +
         random.nextInt(difficulty.maxItems - difficulty.minItems + 1);
+    final ids = unlockedItems.toSet().where((id) {
+      final item = extraItems[id];
+      return item != null && room.categories.contains(item.storage);
+    }).toList()..shuffle(random);
+    // 留出每个基础分类的空间，且不增加本局物品总数。
+    if (ids.length > count - room.categories.length) {
+      ids.removeRange(count - room.categories.length, ids.length);
+    }
+    final used = <Storage>{};
+    ids.addAll(pool.where((id) => used.add(items[id]!.storage)));
     ids.addAll(
       pool.where((id) => !ids.contains(id)).take(count - ids.length).toList(),
     );
     final points = _floor.toList()..shuffle(random);
-    return Round._(
-      room,
-      difficulty,
-      room.categories[random.nextInt(room.categories.length)],
-      {for (var i = 0; i < ids.length; i++) ids[i]: points[i]},
-    );
+    return Round._(room, difficulty, {
+      for (var i = 0; i < ids.length; i++) ids[i]: points[i],
+    });
   }
 
   final Room room;
   final Difficulty difficulty;
-  final Storage task;
-  int awardedStars = 0;
-  bool get taskComplete => countsFor(task).incorrect == 0;
 
   // 按插入顺序绘制，最后移动的物品在最上层。
   final Map<String, Offset> positions;
 
+  ({String name, Storage storage}) itemDetails(String id) {
+    final extra = extraItems[id];
+    return extra == null
+        ? items[id]!
+        : (name: extra.name, storage: extra.storage);
+  }
+
+  String itemArtId(String id) => extraItems[id]?.artId ?? id;
+
   bool isCorrect(String id) {
     final center = positions[id]!;
-    return zones[items[id]!.storage]!.any((zone) => zone.contains(center));
+    return zones[itemDetails(id).storage]!.any((zone) => zone.contains(center));
   }
 
   int get correctCount => positions.keys.where(isCorrect).length;
@@ -209,7 +231,7 @@ class Round {
 
   ({int correct, int incorrect}) countsFor(Storage storage) {
     final category = positions.keys.where(
-      (id) => items[id]!.storage == storage,
+      (id) => itemDetails(id).storage == storage,
     );
     final correct = category.where(isCorrect).length;
     return (correct: correct, incorrect: category.length - correct);

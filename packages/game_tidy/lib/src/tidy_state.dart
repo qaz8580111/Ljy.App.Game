@@ -4,8 +4,9 @@ import 'dart:ui';
 import 'package:flutter/foundation.dart';
 
 import 'rules.dart';
+import 'shop_catalog.dart';
 
-enum CatEvent { hidden, waiting, returnedSock, playedBall }
+enum RoomTask { hidden, waiting, completed }
 
 class TidyState extends ChangeNotifier {
   TidyState({
@@ -16,7 +17,25 @@ class TidyState extends ChangeNotifier {
     required this.studyUnlocked,
     required this.advancedUnlocked,
     required this.onProgressChanged,
-  }) : _activityTrigger = 1 + random.nextInt(3);
+    Set<String> ownedGoods = const {},
+    String? selectedCharacter,
+    Map<String, Offset> decorPositions = const {},
+    Map<String, List<String>> outfits = const {},
+  }) : _decorPositions = {...decorPositions},
+       _ownedGoods = {...ownedGoods},
+       _activityTrigger = 1 + random.nextInt(3) {
+    for (final candidate in availableCharacters) {
+      if (candidate.name == selectedCharacter) _character = candidate;
+      final outfit = <WearableSlot, String>{};
+      for (final id in outfits[candidate.name] ?? const <String>[]) {
+        final wearable = shopGoods[id]?.wearable;
+        if (wearable != null && _ownedGoods.contains(id)) {
+          outfit[wearable.slot] = id;
+        }
+      }
+      if (outfit.isNotEmpty) _outfits[candidate] = outfit;
+    }
+  }
 
   Round round;
   final Random random;
@@ -31,12 +50,8 @@ class TidyState extends ChangeNotifier {
   int dragGeneration = 0;
   int _activityTrigger;
   final _placedForActivity = <String>{};
-  CatEvent _catEvent = CatEvent.hidden;
-  CatEvent get catEvent => _catEvent;
-  bool _roomActivityAvailable = false;
-  bool _roomActivityCompleted = false;
-  bool get roomActivityAvailable =>
-      _roomActivityAvailable && !_roomActivityCompleted;
+  RoomTask _roomTask = RoomTask.hidden;
+  RoomTask get roomTask => _roomTask;
 
   void setActive(bool value) {
     if (active == value) return;
@@ -68,6 +83,78 @@ class TidyState extends ChangeNotifier {
     return true;
   }
 
+  final Set<String> _ownedGoods;
+  Set<String> get ownedGoods => Set.unmodifiable(_ownedGoods);
+  final Map<String, Offset> _decorPositions;
+  Map<String, Offset> get decorPositions => Map.unmodifiable(_decorPositions);
+  Set<String> get ownedDecorations => {
+    for (final id in _ownedGoods)
+      if (shopGoods[id]?.decorationArt != null) id,
+  };
+
+  void moveDecoration(String id, Offset normalizedPosition) {
+    if (!ownedDecorations.contains(id)) return;
+    _decorPositions[id] = normalizedPosition;
+    onProgressChanged();
+    notifyListeners();
+  }
+
+  TaskCharacter _character = TaskCharacter.cat;
+  TaskCharacter get character => _character;
+
+  List<TaskCharacter> get availableCharacters => [
+    TaskCharacter.cat,
+    for (final id in _ownedGoods)
+      if (shopGoods[id]?.character case final character?) character,
+  ];
+
+  void selectCharacter(TaskCharacter character) {
+    if (_character == character || !availableCharacters.contains(character))
+      return;
+    _character = character;
+    onProgressChanged();
+    notifyListeners();
+  }
+
+  final _outfits = <TaskCharacter, Map<WearableSlot, String>>{};
+
+  Map<WearableSlot, String> outfitFor(TaskCharacter character) =>
+      Map.unmodifiable(_outfits[character] ?? const {});
+
+  void setWearable(TaskCharacter character, WearableSlot slot, String? id) {
+    if (!availableCharacters.contains(character)) return;
+    final current = _outfits[character];
+    if (current?[slot] == id) return;
+    if (id == null) {
+      current!.remove(slot);
+      if (current.isEmpty) _outfits.remove(character);
+    } else {
+      if (!_ownedGoods.contains(id) || shopGoods[id]?.wearable?.slot != slot) {
+        return;
+      }
+      (_outfits[character] ??= {})[slot] = id;
+    }
+    onProgressChanged();
+    notifyListeners();
+  }
+
+  bool buyGood(String id) {
+    final good = shopGoods[id];
+    if (!active || good == null || stars < good.price || !_ownedGoods.add(id)) {
+      return false;
+    }
+    stars -= good.price;
+    if (good.decorationArt != null) {
+      _decorPositions[id] = Offset(.5, .62);
+      if (id == 'storage_ball') _decorPositions[id] = Offset(.28, .62);
+      if (id == 'storage_plate') _decorPositions[id] = Offset(.5, .62);
+      if (id == 'storage_book') _decorPositions[id] = Offset(.72, .62);
+    }
+    onProgressChanged();
+    notifyListeners();
+    return true;
+  }
+
   void newRound({Room? room, Difficulty? difficulty}) {
     final target = room ?? round.room;
     if (!isRoomUnlocked(target) ||
@@ -79,28 +166,29 @@ class TidyState extends ChangeNotifier {
       random,
       room: target,
       difficulty: difficulty ?? round.difficulty,
+      unlockedItems: [
+        for (final id in _ownedGoods)
+          if (shopGoods[id] case ShopGood(
+            room: final room,
+            itemId: final itemId?,
+          ))
+            if (room == target) itemId,
+      ],
     );
     reviewing = false;
     _activityTrigger = 1 + random.nextInt(3);
     _placedForActivity.clear();
-    _catEvent = CatEvent.hidden;
-    _roomActivityAvailable = false;
-    _roomActivityCompleted = false;
+    _roomTask = RoomTask.hidden;
     dragGeneration++;
     notifyListeners();
   }
 
   void finish() {
     if (!active || reviewing) return;
-    final reward = round.taskComplete ? 2 : 1;
-    final earnedStars = reward > round.awardedStars;
-    if (earnedStars) {
-      stars += reward - round.awardedStars;
-      round.awardedStars = reward;
-    }
+    stars++;
     justUnlockedAdvanced = !advancedUnlocked && round.qualifiesForAdvanced;
     if (justUnlockedAdvanced) advancedUnlocked = true;
-    if (earnedStars || justUnlockedAdvanced) onProgressChanged();
+    onProgressChanged();
     dragGeneration++;
     reviewing = true;
     notifyListeners();
@@ -117,27 +205,16 @@ class TidyState extends ChangeNotifier {
         round.isCorrect(id) &&
         _placedForActivity.add(id) &&
         _placedForActivity.length == _activityTrigger) {
-      if (round.room == Room.bedroom) {
-        _catEvent = CatEvent.waiting;
-      } else {
-        _roomActivityAvailable = true;
-      }
+      _roomTask = RoomTask.waiting;
     }
     notifyListeners();
   }
 
-  void completeRoomActivity(Round playedRound) {
-    // 弹窗会暂停房间拖拽，但仍可完成本局彩蛋。
-    if (reviewing || round != playedRound || !roomActivityAvailable) {
-      return;
-    }
-    _roomActivityCompleted = true;
-    notifyListeners();
-  }
-
-  void interactWithCat({required bool giveBall, required int generation}) {
-    if (!canMove(generation) || _catEvent != CatEvent.waiting) return;
-    _catEvent = giveBall ? CatEvent.playedBall : CatEvent.returnedSock;
+  void deliverRoomTask(int generation) {
+    if (!canMove(generation) || _roomTask != RoomTask.waiting) return;
+    _roomTask = RoomTask.completed;
+    stars++;
+    onProgressChanged();
     notifyListeners();
   }
 }

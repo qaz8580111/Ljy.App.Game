@@ -3,11 +3,14 @@ import 'dart:math' as math;
 import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/material.dart';
 
+import 'store_room.dart';
+
 import 'room_art.dart';
 import 'rules.dart';
+import 'tidy_shop.dart';
 import 'tidy_state.dart';
 
-enum _GameAction { menu, restart, task }
+enum _GameAction { menu, restart }
 
 const _categorySprites = {
   Storage.books: 'picturebook',
@@ -37,6 +40,8 @@ class _TidyPageState extends State<TidyPage> {
   Size? _viewport;
 
   bool _started = false;
+  bool _shopOpen = false;
+  bool _storageRoomOpen = false;
 
   Room _selectedRoom = Room.bedroom;
   Difficulty _selectedDifficulty = Difficulty.standard;
@@ -54,7 +59,7 @@ class _TidyPageState extends State<TidyPage> {
     _started = false;
   });
 
-  Future<void> _startRound(TidyState state, {bool fromMenu = false}) async {
+  void _startRound(TidyState state, {bool fromMenu = false}) {
     state.newRound(
       room: fromMenu ? _selectedRoom : null,
       difficulty: fromMenu ? _selectedDifficulty : null,
@@ -63,7 +68,6 @@ class _TidyPageState extends State<TidyPage> {
       _drag = null;
       _started = true;
     });
-    await _taskDialog(state);
   }
 
   Widget _actionButton(
@@ -119,32 +123,88 @@ class _TidyPageState extends State<TidyPage> {
               ? 8
               : 0,
           children: [
-            Stack(
-              alignment: Alignment.center,
+            Row(
               children: [
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 65),
-                  child: Text(
-                    '我会整理',
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                      color: const Color(0xff30243c),
-                      fontWeight: FontWeight.w900,
+                Expanded(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      '我会整理',
+                      style: Theme.of(context).textTheme.headlineSmall
+                          ?.copyWith(
+                            color: const Color(0xff30243c),
+                            fontWeight: FontWeight.w900,
+                          ),
                     ),
                   ),
                 ),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(Icons.star_rounded, color: Color(0xffae6200)),
-                      Text(
-                        '${state.stars} 星',
-                        style: const TextStyle(color: Color(0xff30243c)),
+                MenuAnchor(
+                  menuChildren: [
+                    for (final character in state.availableCharacters)
+                      MenuItemButton(
+                        onPressed: state.active
+                            ? () => state.selectCharacter(character)
+                            : null,
+                        leadingIcon: character == state.character
+                            ? const Icon(Icons.check_rounded)
+                            : null,
+                        child: Text(character.label),
                       ),
-                    ],
+                  ],
+                  builder: (context, controller, _) => Tooltip(
+                    message: '选择伙伴',
+                    child: TextButton(
+                      key: const ValueKey('tidy-select-character'),
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size(0, 32),
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      onPressed: state.active
+                          ? () => controller.isOpen
+                                ? controller.close()
+                                : controller.open()
+                          : null,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(state.character.label),
+                          const Icon(Icons.arrow_drop_down_rounded),
+                        ],
+                      ),
+                    ),
                   ),
+                ),
+                const Icon(Icons.star_rounded, color: Color(0xffae6200)),
+                Text(
+                  '${state.stars} 星',
+                  style: const TextStyle(color: Color(0xff30243c)),
+                ),
+                const SizedBox(width: 4),
+                TextButton(
+                  key: const ValueKey('tidy-storage-room-open'),
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(0, 32),
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  onPressed: state.active
+                      ? () => setState(() => _storageRoomOpen = true)
+                      : null,
+                  child: const Text('储藏室'),
+                ),
+                TextButton(
+                  key: const ValueKey('tidy-shop-open'),
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(0, 32),
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  onPressed: state.active
+                      ? () => setState(() => _shopOpen = true)
+                      : null,
+                  child: const Text('星星商店'),
                 ),
               ],
             ),
@@ -363,33 +423,6 @@ class _TidyPageState extends State<TidyPage> {
     setState(() => _selectedRoom = room);
   }
 
-  Future<void> _taskDialog(TidyState state) => showDialog<void>(
-    context: context,
-    builder: (context) => AlertDialog(
-      scrollable: true,
-      title: const Text('任务提示', textAlign: TextAlign.center),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          SizedBox.square(
-            dimension: 84,
-            child: FittedBox(
-              child: _sprite(_categorySprites[state.round.task]!),
-            ),
-          ),
-          Text(
-            '小任务：把${categoryLabels[state.round.task]}都收好',
-            textAlign: TextAlign.center,
-          ),
-        ],
-      ),
-      actionsAlignment: MainAxisAlignment.center,
-      actions: [
-        _actionButton('知道了', Icons.check_rounded, () => Navigator.pop(context)),
-      ],
-    ),
-  );
-
   Future<void> _settings(TidyState state) async {
     final action = await showDialog<_GameAction>(
       context: context,
@@ -399,7 +432,6 @@ class _TidyPageState extends State<TidyPage> {
         children: [
           for (final (label, icon, action) in const [
             ('继续游戏', Icons.play_arrow_rounded, null),
-            ('任务提示', Icons.lightbulb_outline_rounded, _GameAction.task),
             ('重新开始', Icons.replay_rounded, _GameAction.restart),
             ('主菜单', Icons.grid_view_rounded, _GameAction.menu),
           ])
@@ -419,9 +451,7 @@ class _TidyPageState extends State<TidyPage> {
       case _GameAction.menu:
         _openStart(state);
       case _GameAction.restart:
-        await _startRound(state);
-      case _GameAction.task:
-        await _taskDialog(state);
+        _startRound(state);
       case null:
         break;
     }
@@ -432,21 +462,24 @@ class _TidyPageState extends State<TidyPage> {
         global,
       );
 
-  static const _catBall = 'cat-ball';
-  static const _catSpot = Offset(198, 247);
-  static const _ballSpot = Offset(396, 353);
+  static const _taskProp = 'room-task-prop';
+  static const _characterSpot = Offset(555, 100);
+  static const _propSpot = Offset(405, 43);
+  static const _characterSize = Size(80, 64);
 
-  void _endDrag({required bool save}) {
+  void _endDrag(Offset? release) {
     final drag = _drag;
     if (drag == null) return;
     setState(() => _drag = null);
-    if (!save) return;
-    if (drag.id == _catBall) {
-      if ((drag.center - _catSpot).distance <= 62) {
-        widget.state.interactWithCat(
-          giveBall: true,
-          generation: drag.generation,
-        );
+    if (release == null) return;
+    if (drag.id == _taskProp) {
+      final delta = _roomPoint(release) - _characterSpot;
+      final viewport = _viewport!;
+      final scaleX = viewport.width / roomSize.width;
+      final scaleY = viewport.height / roomSize.height;
+      if (Offset(delta.dx * scaleX, delta.dy * scaleY).distance <=
+          _characterSize.width / 2 * math.min(scaleX, scaleY)) {
+        widget.state.deliverRoomTask(drag.generation);
       }
     } else {
       widget.state.move(drag.id, drag.center, drag.generation);
@@ -461,7 +494,17 @@ class _TidyPageState extends State<TidyPage> {
       return SizedBox.expand(
         child: ColoredBox(
           color: const Color(0xfffff4df),
-          child: !_started
+          child: _storageRoomOpen
+              ? StoreRoom(
+                  state: state,
+                  onClose: () => setState(() => _storageRoomOpen = false),
+                )
+              : _shopOpen
+              ? TidyShop(
+                  state: state,
+                  onClose: () => setState(() => _shopOpen = false),
+                )
+              : !_started
               ? _startPage(state)
               : state.reviewing
               ? _results(state)
@@ -470,18 +513,6 @@ class _TidyPageState extends State<TidyPage> {
       );
     },
   );
-
-  Future<void> _openRoomActivity(TidyState state) async {
-    if (!state.active || !state.roomActivityAvailable || _drag != null) return;
-    final round = state.round;
-    void complete() => state.completeRoomActivity(round);
-    await showDialog<void>(
-      context: context,
-      builder: (_) => round.room == Room.kitchen
-          ? _PicnicActivity(onComplete: complete)
-          : _BookmarkActivity(onComplete: complete),
-    );
-  }
 
   Widget _play(TidyState state) => Stack(
     fit: StackFit.expand,
@@ -528,42 +559,21 @@ class _TidyPageState extends State<TidyPage> {
                 ),
               ),
             ),
-            if (state.roomActivityAvailable)
-              Align(
-                alignment: Alignment.topCenter,
+            Align(
+              alignment: Alignment.topCenter,
+              child: IgnorePointer(
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 56),
-                  child: FilledButton.tonalIcon(
-                    onPressed: state.active
-                        ? () => _openRoomActivity(state)
-                        : null,
-                    icon: Icon(
-                      state.round.room == Room.kitchen
-                          ? Icons.restaurant_rounded
-                          : Icons.bookmark_rounded,
-                    ),
+                  child: Chip(
+                    backgroundColor: const Color(0xffffecbb),
                     label: Text(
-                      state.round.room == Room.kitchen ? '小熊野餐' : '书签记忆',
-                    ),
-                  ),
-                ),
-              )
-            else
-              Align(
-                alignment: Alignment.topCenter,
-                child: IgnorePointer(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 56),
-                    child: Chip(
-                      backgroundColor: const Color(0xffffecbb),
-                      label: Text(
-                        '${state.round.difficulty.label} · ${state.round.room.label}',
-                        style: const TextStyle(color: Color(0xff30243c)),
-                      ),
+                      '${state.round.difficulty.label} · ${state.round.room.label}',
+                      style: const TextStyle(color: Color(0xff30243c)),
                     ),
                   ),
                 ),
               ),
+            ),
           ],
         ),
       ),
@@ -618,7 +628,7 @@ class _TidyPageState extends State<TidyPage> {
           children: [
             Align(alignment: Alignment.topRight, child: _scoreStamp(state)),
             Text(
-              '${state.round.taskComplete ? '小任务完成' : '小任务待完成'} · 共 ${state.stars} 星',
+              '${state.roomTask == RoomTask.completed ? '任务完成 · ' : ''}共 ${state.stars} 星',
               style: const TextStyle(color: Color(0xff30243c)),
             ),
             if (state.justUnlockedAdvanced)
@@ -637,9 +647,16 @@ class _TidyPageState extends State<TidyPage> {
               children: [
                 for (final storage in state.round.room.categories)
                   _categoryResult(
+                    state.round,
                     categoryLabels[storage]!,
                     _categorySprites[storage]!,
                     state.round.countsFor(storage),
+                    [
+                      for (final id in state.round.positions.keys)
+                        if (state.round.itemDetails(id).storage == storage &&
+                            !state.round.isCorrect(id))
+                          id,
+                    ],
                   ),
               ],
             ),
@@ -672,15 +689,15 @@ class _TidyPageState extends State<TidyPage> {
   );
 
   Widget _categoryResult(
+    Round round,
     String label,
     String sprite,
     ({int correct, int incorrect}) counts,
-  ) => DecoratedBox(
+    List<String> misplaced,
+  ) => Material(
     key: ValueKey('tidy-result-$label'),
-    decoration: BoxDecoration(
-      color: const Color(0xfff0e9fb),
-      borderRadius: BorderRadius.circular(12),
-    ),
+    color: const Color(0xfff0e9fb),
+    borderRadius: BorderRadius.circular(12),
     child: Padding(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       child: Column(
@@ -713,6 +730,31 @@ class _TidyPageState extends State<TidyPage> {
               ),
             ],
           ),
+          if (misplaced.isNotEmpty)
+            SizedBox(
+              width: 146,
+              child: ExpansionTile(
+                tilePadding: EdgeInsets.zero,
+                minTileHeight: 40,
+                title: const Text('查看待调整', style: TextStyle(fontSize: 13)),
+                children: [
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      for (final id in misplaced)
+                        Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            _sprite(round.itemArtId(id)),
+                            Text(round.itemDetails(id).name),
+                          ],
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
         ],
       ),
     ),
@@ -763,7 +805,11 @@ class _TidyPageState extends State<TidyPage> {
         child: Transform.scale(
           scaleX: spriteSize.width / itemSize.width,
           scaleY: spriteSize.height / itemSize.height,
-          child: _sprite(id == _catBall ? 'ball' : id),
+          child: _sprite(
+            state.round.itemArtId(
+              id == _taskProp ? state.character.requestItem : id,
+            ),
+          ),
         ),
       );
       return FittedBox(
@@ -775,6 +821,10 @@ class _TidyPageState extends State<TidyPage> {
           child: Stack(
             children: [
               Positioned.fill(child: _art(state.round.room)),
+              if (state.roomTask != RoomTask.hidden)
+                Positioned.fill(
+                  child: _taskScene(state, sprite, hitSize, scaleX, scaleY),
+                ),
               for (final entry in state.round.positions.entries)
                 _item(
                   state,
@@ -783,8 +833,6 @@ class _TidyPageState extends State<TidyPage> {
                   sprite(entry.key),
                   hitSize,
                 ),
-              if (state.catEvent != CatEvent.hidden)
-                ..._catScene(state, sprite, scaleX, scaleY),
               if (drag != null)
                 Positioned(
                   left: drag.center.dx - objectSize.width / 2,
@@ -800,119 +848,97 @@ class _TidyPageState extends State<TidyPage> {
     },
   );
 
-  List<Widget> _catScene(
+  Widget _taskScene(
     TidyState state,
     Widget Function(String) sprite,
+    Size hitSize,
     double scaleX,
     double scaleY,
   ) {
-    final event = state.catEvent;
-    final waiting = event == CatEvent.waiting;
-    final playedBall = event == CatEvent.playedBall;
-    final generation = state.dragGeneration;
+    final character = state.character;
+    final waiting = state.roomTask == RoomTask.waiting;
+    final reducedMotion = MediaQuery.disableAnimationsOf(context);
+    final scale = math.min(scaleX, scaleY);
     final size = Size(
-      80 * math.min(scaleX, scaleY) / scaleX,
-      64 * math.min(scaleX, scaleY) / scaleY,
+      _characterSize.width * scale / scaleX,
+      _characterSize.height * scale / scaleY,
     );
-    return [
-      Positioned(
-        left: _catSpot.dx - size.width / 2,
-        top: _catSpot.dy - size.height / 2,
-        width: size.width,
-        height: size.height,
-        child: TweenAnimationBuilder<double>(
-          key: ValueKey((generation, event)),
-          tween: Tween(begin: 0, end: 1),
-          duration: MediaQuery.disableAnimationsOf(context)
-              ? Duration.zero
-              : Duration(milliseconds: waiting ? 850 : 1150),
-          builder: (context, progress, child) {
-            // 从玩具箱探头后跑到书架旁；回应完成后退出房间。
-            final peek = (progress * 4).clamp(0.0, 1.0).toDouble();
-            final run = ((progress - .25) / .75).clamp(0.0, 1.0).toDouble();
-            final roll = (progress * 1.6).clamp(0.0, 1.0).toDouble();
-            final offset = waiting
-                ? Offset(
-                    297 * (1 - run),
-                    28 * (1 - peek) - 13 * math.sin(math.pi * run),
-                  )
-                : Offset(
-                    playedBall ? 18 * roll : -18 * progress,
-                    -12 * math.sin(math.pi * roll),
-                  );
-            return IgnorePointer(
-              ignoring: !waiting || progress < 1,
-              child: Opacity(
-                opacity: waiting
-                    ? peek
-                    : ((1 - progress) * 4).clamp(0.0, 1.0).toDouble(),
-                child: Transform.translate(
-                  offset: offset,
-                  child: Transform.rotate(
-                    angle: playedBall ? 2 * math.pi * roll : 0,
-                    child: child,
+    return TweenAnimationBuilder<double>(
+      key: ValueKey((state.round, state.roomTask)),
+      tween: Tween(begin: 0, end: 1),
+      duration: reducedMotion
+          ? Duration.zero
+          : Duration(milliseconds: waiting ? 650 : 760),
+      builder: (context, progress, characterArt) {
+        final t = reducedMotion ? 1.0 : progress;
+        final hop = t == 1 ? 0.0 : math.sin(math.pi * t);
+        final showPrompt = !waiting || t == 1;
+        return Stack(
+          children: [
+            Positioned(
+              left:
+                  _characterSpot.dx -
+                  size.width / 2 +
+                  (waiting ? 96 * (1 - Curves.easeOut.transform(t)) : 0),
+              top: _characterSpot.dy - size.height / 2 - hop * 24,
+              width: size.width,
+              height: size.height,
+              child: Transform.scale(
+                scale: waiting ? 1 : 1 + .22 * hop,
+                child: characterArt,
+              ),
+            ),
+            if (showPrompt)
+              Positioned(
+                right: 38,
+                top: 40,
+                width: 111,
+                child: IgnorePointer(
+                  child: Transform.scale(
+                    scale: waiting ? 1 : 1 + .14 * hop,
+                    child: Semantics(
+                      liveRegion: true,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: waiting
+                              ? const Color(0xfffffcf4)
+                              : const Color(0xffffda78),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: const Color(0xffc27b32)),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 4,
+                          ),
+                          child: Text(
+                            waiting ? character.requestLine : '任务完成 · +1 星',
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              color: Color(0xff51324c),
+                              fontSize: 14,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               ),
-            );
-          },
-          child: Semantics(
-            label: waiting ? '捣蛋小猫，点它拿回袜子' : null,
-            button: waiting,
-            child: GestureDetector(
-              key: const ValueKey('tidy-cat'),
-              behavior: HitTestBehavior.opaque,
-              onTap: waiting && _drag == null
-                  ? () => state.interactWithCat(
-                      giveBall: false,
-                      generation: generation,
-                    )
-                  : null,
-              child: Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  const Positioned.fill(child: CatArt()),
-                  Positioned(
-                    left:
-                        size.width *
-                        (waiting
-                            ? .24
-                            : playedBall
-                            ? .52
-                            : .04),
-                    top: size.height * (waiting ? .52 : .73),
-                    width: size.width * .39,
-                    height: size.height * .49,
-                    child: FittedBox(
-                      child: _sprite(playedBall ? 'ball' : 'socks'),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
+            if (waiting && showPrompt)
+              _item(state, _taskProp, _propSpot, sprite(_taskProp), hitSize),
+          ],
+        );
+      },
+      child: IgnorePointer(
+        key: const ValueKey('tidy-task-character'),
+        child: CompanionArt(
+          character: character,
+          outfit: state.outfitFor(character),
         ),
       ),
-      if (waiting) ...[
-        Positioned(
-          left: _catSpot.dx - 63,
-          top: _catSpot.dy + size.height / 2,
-          width: 126,
-          child: const IgnorePointer(
-            child: Text(
-              '点小猫，或拖皮球给它',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.bold,
-                color: Color(0xff51324c),
-              ),
-            ),
-          ),
-        ),
-        _item(state, _catBall, _ballSpot, sprite(_catBall), const Size(56, 54)),
-      ],
-    ];
+    );
   }
 
   Widget _item(
@@ -928,7 +954,9 @@ class _TidyPageState extends State<TidyPage> {
     left: center.dx - hitSize.width / 2,
     top: center.dy - hitSize.height / 2,
     child: Semantics(
-      label: id == _catBall ? '拖给小猫的皮球' : items[id]!.name,
+      label: id == _taskProp
+          ? '任务道具：${state.round.itemDetails(state.character.requestItem).name}'
+          : state.round.itemDetails(id).name,
       child: GestureDetector(
         key: ValueKey('tidy-item-$id'),
         behavior: HitTestBehavior.opaque,
@@ -966,263 +994,19 @@ class _TidyPageState extends State<TidyPage> {
             ),
           );
         },
-        onPanEnd: (_) {
-          if (_drag?.id == id) _endDrag(save: true);
+        onPanEnd: (details) {
+          if (_drag?.id == id) _endDrag(details.globalPosition);
         },
         onPanCancel: () {
-          if (_drag?.id == id) _endDrag(save: false);
+          if (_drag?.id == id) _endDrag(null);
         },
         child: Opacity(opacity: _drag?.id == id ? 0 : 1, child: sprite),
       ),
     ),
   );
 
-  Widget _sprite(String id) => _activityItem(id);
-}
-
-Widget _activityItem(String id) => SizedBox.fromSize(
-  size: itemSize,
-  child: ItemArt(id: id),
-);
-
-class _PicnicActivity extends StatefulWidget {
-  const _PicnicActivity({required this.onComplete});
-
-  final VoidCallback onComplete;
-
-  @override
-  State<_PicnicActivity> createState() => _PicnicActivityState();
-}
-
-class _PicnicActivityState extends State<_PicnicActivity> {
-  bool _hasCup = false;
-  String? _fruit;
-
-  static const _reactions = {
-    'banana': ('喂？香蕉电话接通啦！', Icons.phone_in_talk_rounded),
-    'apple': ('咔嚓！这一口好脆！', Icons.sentiment_very_satisfied_rounded),
-    'orange': ('橙子像个小太阳！', Icons.wb_sunny_rounded),
-  };
-
-  @override
-  Widget build(BuildContext context) {
-    final fruit = _fruit;
-    final reaction = _reactions[fruit];
-    return AlertDialog(
-      scrollable: true,
-      title: const Text('小熊野餐'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          TweenAnimationBuilder<double>(
-            key: ValueKey(fruit),
-            tween: Tween(begin: 0, end: 1),
-            duration:
-                reaction == null || MediaQuery.disableAnimationsOf(context)
-                ? Duration.zero
-                : const Duration(milliseconds: 550),
-            builder: (_, progress, child) => Transform.rotate(
-              angle: .2 * math.sin(math.pi * progress),
-              child: child,
-            ),
-            child: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                const _PicnicBear(),
-                if (fruit != null)
-                  Positioned(
-                    right: -16,
-                    top: fruit == 'banana' ? 4 : 29,
-                    child: _activityItem(fruit),
-                  ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 8),
-          Semantics(
-            liveRegion: true,
-            child: Text(
-              reaction?.$1 ?? (_hasCup ? '再挑一份水果吧，哪种都可以！' : '野餐要用杯子，帮小熊拿一个吧！'),
-              textAlign: TextAlign.center,
-            ),
-          ),
-          if (reaction != null)
-            Icon(reaction.$2, color: const Color(0xff9e5525))
-          else if (_hasCup)
-            Wrap(
-              alignment: WrapAlignment.center,
-              spacing: 6,
-              children: [
-                for (final id in _reactions.keys)
-                  TextButton(
-                    onPressed: () {
-                      setState(() => _fruit = id);
-                      widget.onComplete();
-                    },
-                    child: Column(
-                      children: [_activityItem(id), Text(items[id]!.name)],
-                    ),
-                  ),
-              ],
-            )
-          else
-            TextButton.icon(
-              onPressed: () => setState(() => _hasCup = true),
-              icon: _activityItem('cup'),
-              label: const Text('拿杯子'),
-            ),
-        ],
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('返回整理'),
-        ),
-      ],
-    );
-  }
-}
-
-class _PicnicBear extends StatelessWidget {
-  const _PicnicBear();
-
-  @override
-  Widget build(BuildContext context) => const SizedBox(
-    width: 98,
-    height: 76,
-    child: Stack(
-      alignment: Alignment.center,
-      children: [
-        Positioned(
-          left: 8,
-          top: 2,
-          child: CircleAvatar(radius: 15, backgroundColor: Color(0xffbd7e50)),
-        ),
-        Positioned(
-          right: 8,
-          top: 2,
-          child: CircleAvatar(radius: 15, backgroundColor: Color(0xffbd7e50)),
-        ),
-        Positioned(
-          bottom: 0,
-          child: CircleAvatar(radius: 35, backgroundColor: Color(0xffd69b68)),
-        ),
-        Positioned(
-          bottom: 7,
-          child: CircleAvatar(
-            radius: 15,
-            backgroundColor: Color(0xffffdfb4),
-            child: Icon(Icons.favorite, size: 13, color: Color(0xff613e35)),
-          ),
-        ),
-        Positioned(
-          left: 33,
-          top: 33,
-          child: CircleAvatar(radius: 3, backgroundColor: Color(0xff613e35)),
-        ),
-        Positioned(
-          right: 33,
-          top: 33,
-          child: CircleAvatar(radius: 3, backgroundColor: Color(0xff613e35)),
-        ),
-      ],
-    ),
-  );
-}
-
-class _BookmarkActivity extends StatefulWidget {
-  const _BookmarkActivity({required this.onComplete});
-
-  final VoidCallback onComplete;
-
-  @override
-  State<_BookmarkActivity> createState() => _BookmarkActivityState();
-}
-
-class _BookmarkActivityState extends State<_BookmarkActivity> {
-  static const _patterns = [
-    ('星星', Icons.star_rounded, Color(0xffa65b00)),
-    ('爱心', Icons.favorite_rounded, Color(0xffb72856)),
-    ('月亮', Icons.nightlight_round, Color(0xff6048a8)),
-  ];
-  final _answer = math.Random().nextInt(_patterns.length);
-  bool _closed = false;
-  bool _matched = false;
-  bool _retry = false;
-
-  Widget _bookmark(int index) {
-    final (label, icon, color) = _patterns[index];
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, size: 32, color: color),
-        Text('$label书签'),
-      ],
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-    scrollable: true,
-    title: const Text('书签记忆'),
-    content: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (!_closed || _matched)
-          _bookmark(_answer)
-        else
-          _activityItem('envelope'),
-        const SizedBox(height: 8),
-        Semantics(
-          liveRegion: true,
-          child: Text(
-            _matched
-                ? '找到了！就是这枚书签。'
-                : !_closed
-                ? '看一眼书签，准备好了就合上信封。'
-                : _retry
-                ? '再试一次，也可以再看一眼。'
-                : '哪一枚书签藏在信封里？',
-            textAlign: TextAlign.center,
-          ),
-        ),
-        if (!_matched)
-          if (_closed) ...[
-            Wrap(
-              alignment: WrapAlignment.center,
-              children: [
-                for (var i = 0; i < _patterns.length; i++)
-                  TextButton(
-                    onPressed: () {
-                      setState(() {
-                        _matched = i == _answer;
-                        _retry = !_matched;
-                      });
-                      if (_matched) widget.onComplete();
-                    },
-                    child: _bookmark(i),
-                  ),
-              ],
-            ),
-            TextButton(
-              onPressed: () => setState(() => _closed = false),
-              child: const Text('再看一眼'),
-            ),
-          ] else
-            FilledButton(
-              onPressed: () => setState(() {
-                _closed = true;
-                _retry = false;
-              }),
-              child: const Text('合上信封'),
-            ),
-      ],
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.of(context).pop(),
-        child: const Text('返回整理'),
-      ),
-    ],
+  Widget _sprite(String id) => SizedBox.fromSize(
+    size: itemSize,
+    child: ItemArt(id: id),
   );
 }

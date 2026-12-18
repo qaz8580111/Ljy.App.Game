@@ -41,6 +41,10 @@ final class _TidySession extends GameSession {
     var kitchenUnlocked = false;
     var studyUnlocked = false;
     var advancedUnlocked = false;
+    final ownedGoods = <String>{};
+    String? selectedCharacter;
+    final decorPositions = <String, Offset>{};
+    final outfits = <String, List<String>>{};
     final raw = await context.store.read('progress');
     if (cancellation.isCancelled) return;
     if (raw != null) {
@@ -52,6 +56,37 @@ final class _TidySession extends GameSession {
           kitchenUnlocked = data['kitchenUnlocked'] == true;
           studyUnlocked = data['studyUnlocked'] == true;
           advancedUnlocked = data['advancedUnlocked'] == true;
+          final goods = data['ownedGoods'];
+          if (goods is List) ownedGoods.addAll(goods.whereType<String>());
+          final character = data['selectedCharacter'];
+          if (character is String) selectedCharacter = character;
+          final savedOutfits = data['outfits'];
+          if (savedOutfits is Map) {
+            for (final entry in savedOutfits.entries) {
+              if (entry case MapEntry(
+                key: final String name,
+                value: final List items,
+              )) {
+                outfits[name] = items.whereType<String>().toList();
+              }
+            }
+          }
+          final placements = data['decorPositions'];
+          if (placements is Map) {
+            for (final entry in placements.entries) {
+              final value = entry.value;
+              if (entry.key is String &&
+                  value is List &&
+                  value.length == 2 &&
+                  value[0] is num &&
+                  value[1] is num) {
+                decorPositions[entry.key as String] = Offset(
+                  (value[0] as num).toDouble().clamp(0, 1),
+                  (value[1] as num).toDouble().clamp(0, 1),
+                );
+              }
+            }
+          }
         }
       } on FormatException {
         context.log('整理成长记录无效。');
@@ -64,18 +99,37 @@ final class _TidySession extends GameSession {
       kitchenUnlocked: kitchenUnlocked,
       studyUnlocked: studyUnlocked,
       advancedUnlocked: advancedUnlocked,
+      ownedGoods: ownedGoods,
+      selectedCharacter: selectedCharacter,
+      decorPositions: decorPositions,
+      outfits: outfits,
       onProgressChanged: () => unawaited(_writeProgress()),
     );
   }
 
   Future<void> _writeProgress() {
     final state = _state!;
+    final ownedGoods = state.ownedGoods;
+    final outfits = <String, List<String>>{};
+    for (final character in state.availableCharacters) {
+      final outfit = state.outfitFor(character);
+      if (outfit.isNotEmpty) outfits[character.name] = outfit.values.toList();
+    }
     final snapshot = jsonEncode({
       'schemaVersion': 1,
       'stars': state.stars,
       'kitchenUnlocked': state.kitchenUnlocked,
       'studyUnlocked': state.studyUnlocked,
       'advancedUnlocked': state.advancedUnlocked,
+      if (ownedGoods.isNotEmpty) 'ownedGoods': ownedGoods.toList(),
+      if (outfits.isNotEmpty) 'outfits': outfits,
+      if (state.character.name != 'cat')
+        'selectedCharacter': state.character.name,
+      if (state.decorPositions.isNotEmpty)
+        'decorPositions': {
+          for (final entry in state.decorPositions.entries)
+            entry.key: [entry.value.dx, entry.value.dy],
+        },
     });
     _writes = _writes.then((_) async {
       try {

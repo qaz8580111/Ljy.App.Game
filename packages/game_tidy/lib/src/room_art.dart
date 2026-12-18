@@ -1,8 +1,9 @@
 import 'dart:math' as math;
 
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 
 import 'rules.dart';
+import 'shop_catalog.dart';
 
 class RoomArt extends StatelessWidget {
   const RoomArt({super.key});
@@ -29,6 +30,200 @@ class StudyArt extends StatelessWidget {
   Widget build(BuildContext context) => const CustomPaint(
     size: Size(600, 440),
     painter: _RoomPainter(_RoomKind.study),
+  );
+}
+
+class CompanionArt extends StatelessWidget {
+  const CompanionArt({
+    super.key,
+    required this.character,
+    required this.outfit,
+  });
+
+  final TaskCharacter character;
+  final Map<WearableSlot, String> outfit;
+
+  @override
+  Widget build(BuildContext context) {
+    final (size, base, clip, scarf) = switch (character) {
+      TaskCharacter.cat => (
+        const Size(80, 64),
+        const CatArt(),
+        const Offset(46, 17),
+        const Offset(38, 48),
+      ),
+      TaskCharacter.bear => (
+        const Size(98, 76),
+        const _PicnicBear(),
+        const Offset(72, 17),
+        const Offset(50, 62),
+      ),
+      TaskCharacter.rabbit => (
+        const Size(80, 64),
+        const _TaskRabbit(),
+        const Offset(51, 23),
+        const Offset(40, 54),
+      ),
+    };
+    return FittedBox(
+      child: SizedBox.fromSize(
+        size: size,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            base,
+            for (final id in outfit.values)
+              if (shopGoods[id]?.wearable?.art case final art?)
+                CustomPaint(
+                  key: ValueKey('tidy-worn-${art.name}'),
+                  painter: _WearablePainter(
+                    art,
+                    art == WearableArt.starClip ? clip : scarf,
+                  ),
+                ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _WearablePainter extends CustomPainter {
+  const _WearablePainter(this.art, this.anchor);
+
+  final WearableArt art;
+  final Offset anchor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final a = _Art(canvas);
+    canvas.save();
+    canvas.translate(anchor.dx, anchor.dy);
+    switch (art) {
+      case WearableArt.starClip:
+        a.line(-10, 4, 4, -1, _ink, 3.6);
+        a.line(-10, 4, 4, -1, _pink, 1.8);
+        a.star(2, 0, 7.5, _yellow, edge: _ink);
+        a.dot(1, -1, 1.4, _white);
+      case WearableArt.blueScarf:
+        const seam = Color(0xff27598e);
+        a.polygon(
+          const [
+            Offset(7, 0),
+            Offset(15, 1),
+            Offset(19, 9),
+            Offset(14, 7),
+            Offset(12, 10),
+          ],
+          const Color(0xff448bc5),
+          edge: seam,
+        );
+        a.shape(
+          Path()
+            ..moveTo(-13, 0)
+            ..quadraticBezierTo(0, 5, 13, -1)
+            ..lineTo(12, 5)
+            ..quadraticBezierTo(5, 6, 1, 10)
+            ..quadraticBezierTo(-5, 8, -13, 5)
+            ..close(),
+          _blue,
+          edge: seam,
+        );
+        for (final x in [-8.0, -3.0, 2.0, 7.0]) {
+          a.dot(x, x < 4 ? 5 : 3.5, 1.1, _white);
+        }
+        a.dot(12, 2, 2.3, const Color(0xff448bc5));
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _WearablePainter oldDelegate) =>
+      art != oldDelegate.art || anchor != oldDelegate.anchor;
+}
+
+class _PicnicBear extends StatelessWidget {
+  const _PicnicBear();
+
+  @override
+  Widget build(BuildContext context) => const Stack(
+    alignment: Alignment.center,
+    children: [
+      Positioned(
+        left: 8,
+        top: 2,
+        child: CircleAvatar(radius: 15, backgroundColor: Color(0xffbd7e50)),
+      ),
+      Positioned(
+        right: 8,
+        top: 2,
+        child: CircleAvatar(radius: 15, backgroundColor: Color(0xffbd7e50)),
+      ),
+      Positioned(
+        bottom: 0,
+        child: CircleAvatar(radius: 35, backgroundColor: Color(0xffd69b68)),
+      ),
+      Positioned(
+        bottom: 7,
+        child: CircleAvatar(
+          radius: 15,
+          backgroundColor: Color(0xffffdfb4),
+          child: Icon(Icons.favorite, size: 13, color: Color(0xff613e35)),
+        ),
+      ),
+      Positioned(
+        left: 33,
+        top: 33,
+        child: CircleAvatar(radius: 3, backgroundColor: Color(0xff613e35)),
+      ),
+      Positioned(
+        right: 33,
+        top: 33,
+        child: CircleAvatar(radius: 3, backgroundColor: Color(0xff613e35)),
+      ),
+    ],
+  );
+}
+
+class _TaskRabbit extends StatelessWidget {
+  const _TaskRabbit();
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    alignment: Alignment.center,
+    children: [
+      for (final left in [22.0, 44.0])
+        Positioned(
+          left: left,
+          top: 1,
+          width: 14,
+          height: 31,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: const Color(0xffffc4d9),
+              border: Border.all(color: const Color(0xfff9ebff), width: 3),
+              borderRadius: BorderRadius.circular(12),
+            ),
+          ),
+        ),
+      const Positioned(
+        bottom: 1,
+        child: CircleAvatar(radius: 22, backgroundColor: Color(0xfff9ebff)),
+      ),
+      for (final left in [30.0, 45.0])
+        Positioned(
+          left: left,
+          top: 36,
+          child: const CircleAvatar(
+            radius: 2.5,
+            backgroundColor: Color(0xff51324c),
+          ),
+        ),
+      const Positioned(
+        bottom: 12,
+        child: Icon(Icons.favorite, size: 10, color: Color(0xffbd5f86)),
+      ),
+    ],
   );
 }
 
@@ -1092,6 +1287,15 @@ class _ItemPainter extends CustomPainter {
         _car(a);
       case 'ball':
         _ball(a);
+      case 'rainbow_ball':
+        _ball(a, base: _violet, stripe: _mint);
+      case 'star_plate':
+        _kitchenItem(a, 'plate');
+        a.star(26, 24, 8, _yellow);
+      case 'moon_notebook':
+        _studyItem(a, 'notebook');
+        a.dot(26, 25, 7, _yellow);
+        a.dot(29, 22, 5, _violet);
       case 'puzzle':
         _puzzle(a);
       case 'socks':
@@ -1176,9 +1380,9 @@ class _ItemPainter extends CustomPainter {
     }
   }
 
-  void _ball(_Art a) {
+  void _ball(_Art a, {Color base = _yellow, Color stripe = _blue}) {
     const center = Offset(26, 24);
-    a.dot(26, 24, 18, _yellow);
+    a.dot(26, 24, 18, base);
     a.canvas.save();
     a.canvas.clipPath(
       Path()..addOval(Rect.fromCircle(center: center, radius: 18)),
@@ -1190,7 +1394,7 @@ class _ItemPainter extends CustomPainter {
         ..lineTo(50, 29)
         ..quadraticBezierTo(26, 26, 24, 4)
         ..close(),
-      _blue,
+      stripe,
     );
     a.shape(
       Path()
