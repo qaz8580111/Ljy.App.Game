@@ -40,11 +40,11 @@ final class _TidySession extends GameSession {
     int stars = 0;
     var kitchenUnlocked = false;
     var studyUnlocked = false;
-    var advancedUnlocked = false;
     final ownedGoods = <String>{};
     String? selectedCharacter;
     final decorPositions = <String, Offset>{};
     final outfits = <String, List<String>>{};
+    var avatarItems = <String>[];
     final raw = await context.store.read('progress');
     if (cancellation.isCancelled) return;
     if (raw != null) {
@@ -55,7 +55,6 @@ final class _TidySession extends GameSession {
           if (balance is int && balance >= 0) stars = balance;
           kitchenUnlocked = data['kitchenUnlocked'] == true;
           studyUnlocked = data['studyUnlocked'] == true;
-          advancedUnlocked = data['advancedUnlocked'] == true;
           final goods = data['ownedGoods'];
           if (goods is List) ownedGoods.addAll(goods.whereType<String>());
           final character = data['selectedCharacter'];
@@ -70,6 +69,10 @@ final class _TidySession extends GameSession {
                 outfits[name] = items.whereType<String>().toList();
               }
             }
+          }
+          final savedAvatarItems = data['avatarOutfit'];
+          if (savedAvatarItems is List) {
+            avatarItems = savedAvatarItems.whereType<String>().toList();
           }
           final placements = data['decorPositions'];
           if (placements is Map) {
@@ -98,11 +101,11 @@ final class _TidySession extends GameSession {
       stars: stars,
       kitchenUnlocked: kitchenUnlocked,
       studyUnlocked: studyUnlocked,
-      advancedUnlocked: advancedUnlocked,
       ownedGoods: ownedGoods,
       selectedCharacter: selectedCharacter,
       decorPositions: decorPositions,
       outfits: outfits,
+      avatarItems: avatarItems,
       onProgressChanged: () => unawaited(_writeProgress()),
     );
   }
@@ -120,9 +123,10 @@ final class _TidySession extends GameSession {
       'stars': state.stars,
       'kitchenUnlocked': state.kitchenUnlocked,
       'studyUnlocked': state.studyUnlocked,
-      'advancedUnlocked': state.advancedUnlocked,
       if (ownedGoods.isNotEmpty) 'ownedGoods': ownedGoods.toList(),
       if (outfits.isNotEmpty) 'outfits': outfits,
+      if (state.avatarOutfit.isNotEmpty)
+        'avatarOutfit': state.avatarOutfit.values.toList(),
       if (state.character.name != 'cat')
         'selectedCharacter': state.character.name,
       if (state.decorPositions.isNotEmpty)

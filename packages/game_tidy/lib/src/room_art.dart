@@ -13,6 +13,16 @@ class RoomArt extends StatelessWidget {
       const CustomPaint(size: Size(600, 440), painter: _RoomPainter());
 }
 
+class PersonalRoomArt extends StatelessWidget {
+  const PersonalRoomArt({super.key});
+
+  @override
+  Widget build(BuildContext context) => const CustomPaint(
+    size: Size(600, 440),
+    painter: _RoomPainter(_RoomKind.personal),
+  );
+}
+
 class KitchenArt extends StatelessWidget {
   const KitchenArt({super.key});
 
@@ -86,6 +96,126 @@ class CompanionArt extends StatelessWidget {
       ),
     );
   }
+}
+
+class PersonalAvatarArt extends StatelessWidget {
+  const PersonalAvatarArt({super.key, this.outfit = const {}});
+
+  final Map<WearableSlot, String> outfit;
+
+  @override
+  Widget build(BuildContext context) => FittedBox(
+    child: SizedBox(
+      width: 100,
+      height: 172,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          const CustomPaint(painter: _PersonalAvatarPainter()),
+          for (final id in outfit.values)
+            if (shopGoods[id]?.wearable?.art case final art?)
+              CustomPaint(
+                key: ValueKey('tidy-worn-${art.name}'),
+                painter: _WearablePainter(
+                  art,
+                  art == WearableArt.starClip
+                      ? const Offset(69, 29)
+                      : const Offset(50, 78),
+                ),
+              ),
+        ],
+      ),
+    ),
+  );
+}
+
+class _PersonalAvatarPainter extends CustomPainter {
+  const _PersonalAvatarPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final a = _Art(canvas);
+    const hair = Color(0xff65384f);
+    const highlight = Color(0xff8f5270);
+    const skin = Color(0xffffd3b5);
+    const dress = Color(0xffe392a7);
+    const hem = Color(0xff9f5379);
+    a.oval(const Rect.fromLTWH(15, 156, 70, 14), const Color(0x35594368));
+    a.rounded(const Rect.fromLTWH(20, 12, 60, 80), 29, hair);
+    for (final x in [37.0, 54.0]) {
+      a.rounded(Rect.fromLTWH(x, 127, 10, 29), 5, skin, edge: hair);
+      a.rounded(Rect.fromLTWH(x - 3, 150, 16, 10), 5, hem, edge: hair);
+    }
+    a.rounded(const Rect.fromLTWH(43, 66, 14, 19), 5, skin, edge: hair);
+    for (final side in [-1.0, 1.0]) {
+      final shoulder = 50 + side * 16;
+      final hand = 50 + side * 25;
+      a.line(shoulder, 90, hand, 115, hair, 11);
+      a.line(shoulder, 90, hand, 115, skin, 8);
+      a.dot(shoulder, 89, 8, dress);
+    }
+    a.shape(
+      Path()
+        ..moveTo(38, 79)
+        ..quadraticBezierTo(50, 86, 62, 79)
+        ..quadraticBezierTo(66, 91, 60, 105)
+        ..lineTo(72, 132)
+        ..quadraticBezierTo(50, 141, 28, 132)
+        ..lineTo(40, 105)
+        ..quadraticBezierTo(34, 91, 38, 79)
+        ..close(),
+      dress,
+      edge: hem,
+    );
+    a.line(41, 105, 59, 105, hem, 2);
+    a.shape(
+      Path()
+        ..moveTo(33, 127)
+        ..quadraticBezierTo(50, 133, 67, 127)
+        ..lineTo(68, 130)
+        ..quadraticBezierTo(50, 137, 32, 130)
+        ..close(),
+      const Color(0xffffc4cf),
+    );
+    a.dot(25, 51, 6, skin);
+    a.dot(75, 51, 6, skin);
+    a.rounded(const Rect.fromLTWH(25, 22, 50, 51), 24, skin, edge: hair);
+    a.shape(
+      Path()
+        ..moveTo(23, 44)
+        ..cubicTo(20, 20, 35, 12, 50, 12)
+        ..cubicTo(70, 12, 80, 23, 77, 46)
+        ..quadraticBezierTo(64, 42, 57, 27)
+        ..quadraticBezierTo(43, 42, 23, 44)
+        ..close(),
+      hair,
+    );
+    canvas.drawPath(
+      Path()
+        ..moveTo(28, 35)
+        ..quadraticBezierTo(33, 21, 48, 20),
+      a.stroke(highlight, 3),
+    );
+    for (final x in [40.0, 60.0]) {
+      a.oval(Rect.fromCenter(center: Offset(x, 49), width: 5, height: 8), hair);
+      a.dot(x - 1, 47, 1, _white);
+    }
+    for (final x in [34.0, 66.0]) {
+      a.oval(
+        Rect.fromCenter(center: Offset(x, 57), width: 8, height: 4),
+        const Color(0xffef9a9c),
+      );
+    }
+    canvas.drawPath(
+      Path()
+        ..moveTo(46, 59)
+        ..quadraticBezierTo(50, 65, 54, 59),
+      a.stroke(hair, 1.6),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _PersonalAvatarPainter oldDelegate) => false;
 }
 
 class _WearablePainter extends CustomPainter {
@@ -366,7 +496,7 @@ class _Art {
   }
 }
 
-enum _RoomKind { bedroom, kitchen, study }
+enum _RoomKind { bedroom, kitchen, study, personal }
 
 class _RoomPainter extends CustomPainter {
   const _RoomPainter([this.kind = _RoomKind.bedroom]);
@@ -379,7 +509,7 @@ class _RoomPainter extends CustomPainter {
     canvas.clipRect(Offset.zero & size);
     canvas.scale(size.width / 600, size.height / 440);
     final a = _Art(canvas);
-    _background(a);
+    if (kind != _RoomKind.personal) _background(a);
     switch (kind) {
       case _RoomKind.bedroom:
         _enlarge(a, leftFurniture, () => _bookshelf(a));
@@ -393,8 +523,84 @@ class _RoomPainter extends CustomPainter {
         _enlarge(a, leftFurniture, () => _bookshelf(a, stationery: true));
         _enlarge(a, middleFurniture, () => _wardrobe(a, books: true));
         _enlarge(a, rightFurniture, () => _documentBox(a));
+      case _RoomKind.personal:
+        _personalBedroom(a);
     }
     canvas.restore();
+  }
+
+  void _personalBedroom(_Art a) {
+    const lilac = Color(0xffc5b2df);
+    const floorSeam = Color(0x4264527e);
+    a.gradient(
+      const Rect.fromLTRB(0, 0, 600, 270),
+      const Color(0xfff4ecff),
+      const Color(0xffd9c9ef),
+    );
+    for (var x = 28.0; x < 600; x += 44) {
+      a.line(x, 0, x, 258, const Color(0x23a486c8), 2);
+      for (final y in [32.0, 98.0, 164.0, 230.0]) {
+        a.dot(x + 22, y, 1.7, const Color(0x37967cb8));
+      }
+    }
+    a.box(const Rect.fromLTRB(0, 256, 600, 272), const Color(0xfff7f0ff));
+    a.line(0, 257, 600, 257, lilac, 2);
+    a.gradient(
+      const Rect.fromLTRB(0, 272, 600, 440),
+      const Color(0xff9585a8),
+      const Color(0xffb4a4bf),
+    );
+    for (final y in [294.0, 327.0, 371.0, 423.0]) {
+      a.line(0, y, 600, y, floorSeam, 1);
+    }
+    for (var i = -4; i <= 4; i++) {
+      a.line(300.0 + i * 51, 272, 300.0 + i * 109, 440, floorSeam, 1);
+    }
+    a.oval(const Rect.fromLTRB(312, 341, 568, 430), const Color(0xffa291b0));
+    a.oval(const Rect.fromLTRB(312, 336, 568, 421), const Color(0xffcf91aa));
+    a.oval(const Rect.fromLTRB(323, 341, 557, 416), const Color(0xfff2bfce));
+    a.rounded(const Rect.fromLTWH(345, 39, 140, 126), 18, lilac);
+    a.rounded(const Rect.fromLTWH(351, 43, 128, 118), 15, _white);
+    a.gradient(
+      const Rect.fromLTWH(358, 50, 114, 103),
+      const Color(0xffa4bcea),
+      const Color(0xffffdcdf),
+      radius: 10,
+    );
+    a.dot(439, 77, 13, const Color(0xffffefca));
+    a.dot(446, 72, 12, const Color(0xffb2c3e8));
+    a.star(390, 72, 5, _white);
+    a.star(408, 102, 4, _white);
+    a.line(415, 45, 415, 156, _white, 4);
+    a.line(355, 113, 474, 113, _white, 4);
+    a.rounded(const Rect.fromLTWH(340, 153, 150, 11), 5, _white);
+
+    a.canvas.save();
+    a.canvas.translate(-105, 6);
+    _bed(a);
+    a.canvas.restore();
+  }
+
+  void _bed(_Art a) {
+    const frame = Color(0xffa25542);
+    const blanket = Color(0xff8ec8e9);
+    const trim = Color(0xff528ab7);
+    a.oval(const Rect.fromLTRB(185, 270, 423, 304), const Color(0x35995a56));
+    a.rounded(const Rect.fromLTRB(198, 144, 227, 289), 12, frame);
+    a.rounded(const Rect.fromLTRB(215, 193, 414, 276), 15, frame);
+    a.rounded(const Rect.fromLTRB(224, 197, 408, 239), 13, _white);
+    a.rounded(
+      const Rect.fromLTRB(229, 184, 285, 222),
+      12,
+      const Color(0xffffecbd),
+      edge: frame,
+    );
+    a.rounded(const Rect.fromLTRB(282, 202, 408, 260), 12, blanket, edge: trim);
+    a.line(296, 221, 396, 221, trim, 2);
+    for (final x in [311.0, 344.0, 377.0]) {
+      a.star(x, 240, 7, _white);
+    }
+    a.rounded(const Rect.fromLTRB(397, 217, 419, 289), 9, frame);
   }
 
   void _enlarge(_Art a, FurnitureGeometry geometry, VoidCallback draw) {

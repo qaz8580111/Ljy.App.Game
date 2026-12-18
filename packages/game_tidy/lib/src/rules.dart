@@ -25,16 +25,6 @@ const wardrobeTop = Rect.fromLTRB(223, 115, 365, 160);
 const wardrobeBottom = Rect.fromLTRB(223, 181, 365, 226);
 const chest = Rect.fromLTRB(425, 195, 565, 250);
 
-enum Difficulty {
-  standard('标准', 6, 8),
-  advanced('进阶', 9, 11);
-
-  const Difficulty(this.label, this.minItems, this.maxItems);
-  final String label;
-  final int minItems;
-  final int maxItems;
-}
-
 enum Storage {
   books,
   clothes,
@@ -49,8 +39,8 @@ enum Storage {
 
 enum Room {
   bedroom('儿童房', 0, [Storage.books, Storage.clothes, Storage.toys]),
-  kitchen('厨房', 3, [Storage.dishes, Storage.fruit, Storage.cookware]),
-  study('书房', 5, [Storage.stationery, Storage.studyBooks, Storage.documents]);
+  kitchen('厨房', 10, [Storage.dishes, Storage.fruit, Storage.cookware]),
+  study('书房', 10, [Storage.stationery, Storage.studyBooks, Storage.documents]);
 
   const Room(this.label, this.cost, this.categories);
   final String label;
@@ -162,12 +152,11 @@ const extraItems = <String, ({String name, Storage storage, String artId})>{
 };
 
 class Round {
-  Round._(this.room, this.difficulty, this.positions);
+  Round._(this.room, this.positions);
 
   factory Round.generate(
     Random random, {
     Room room = Room.bedroom,
-    Difficulty difficulty = Difficulty.standard,
     Iterable<String> unlockedItems = const [],
   }) {
     final pool =
@@ -175,9 +164,7 @@ class Round {
             .where((id) => room.categories.contains(items[id]!.storage))
             .toList()
           ..shuffle(random);
-    final count =
-        difficulty.minItems +
-        random.nextInt(difficulty.maxItems - difficulty.minItems + 1);
+    final count = 10 + random.nextInt(3);
     final ids = unlockedItems.toSet().where((id) {
       final item = extraItems[id];
       return item != null && room.categories.contains(item.storage);
@@ -192,13 +179,12 @@ class Round {
       pool.where((id) => !ids.contains(id)).take(count - ids.length).toList(),
     );
     final points = _floor.toList()..shuffle(random);
-    return Round._(room, difficulty, {
+    return Round._(room, {
       for (var i = 0; i < ids.length; i++) ids[i]: points[i],
     });
   }
 
   final Room room;
-  final Difficulty difficulty;
 
   // 按插入顺序绘制，最后移动的物品在最上层。
   final Map<String, Offset> positions;
@@ -219,10 +205,6 @@ class Round {
 
   int get correctCount => positions.keys.where(isCorrect).length;
   int get score => (100 * correctCount / positions.length).round();
-
-  bool get qualifiesForAdvanced =>
-      difficulty == Difficulty.standard &&
-      correctCount * 4 >= positions.length * 3;
 
   void move(String id, Offset center) {
     positions.remove(id);

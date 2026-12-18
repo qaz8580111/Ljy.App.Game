@@ -15,12 +15,12 @@ class TidyState extends ChangeNotifier {
     required this.stars,
     required this.kitchenUnlocked,
     required this.studyUnlocked,
-    required this.advancedUnlocked,
     required this.onProgressChanged,
     Set<String> ownedGoods = const {},
     String? selectedCharacter,
     Map<String, Offset> decorPositions = const {},
     Map<String, List<String>> outfits = const {},
+    List<String> avatarItems = const [],
   }) : _decorPositions = {...decorPositions},
        _ownedGoods = {...ownedGoods},
        _activityTrigger = 1 + random.nextInt(3) {
@@ -35,6 +35,12 @@ class TidyState extends ChangeNotifier {
       }
       if (outfit.isNotEmpty) _outfits[candidate] = outfit;
     }
+    for (final id in avatarItems) {
+      final wearable = shopGoods[id]?.wearable;
+      if (wearable != null && _ownedGoods.contains(id)) {
+        _avatarOutfit[wearable.slot] = id;
+      }
+    }
   }
 
   Round round;
@@ -43,8 +49,6 @@ class TidyState extends ChangeNotifier {
   int stars;
   bool kitchenUnlocked;
   bool studyUnlocked;
-  bool advancedUnlocked;
-  bool justUnlockedAdvanced = false;
   bool active = false;
   bool reviewing = false;
   int dragGeneration = 0;
@@ -116,6 +120,23 @@ class TidyState extends ChangeNotifier {
     notifyListeners();
   }
 
+  final _avatarOutfit = <WearableSlot, String>{};
+  Map<WearableSlot, String> get avatarOutfit => Map.unmodifiable(_avatarOutfit);
+
+  void setAvatarWearable(WearableSlot slot, String? id) {
+    if (!active || _avatarOutfit[slot] == id) return;
+    if (id == null) {
+      _avatarOutfit.remove(slot);
+    } else {
+      if (!_ownedGoods.contains(id) || shopGoods[id]?.wearable?.slot != slot) {
+        return;
+      }
+      _avatarOutfit[slot] = id;
+    }
+    onProgressChanged();
+    notifyListeners();
+  }
+
   final _outfits = <TaskCharacter, Map<WearableSlot, String>>{};
 
   Map<WearableSlot, String> outfitFor(TaskCharacter character) =>
@@ -155,17 +176,12 @@ class TidyState extends ChangeNotifier {
     return true;
   }
 
-  void newRound({Room? room, Difficulty? difficulty}) {
+  void newRound({Room? room}) {
     final target = room ?? round.room;
-    if (!isRoomUnlocked(target) ||
-        (difficulty == Difficulty.advanced && !advancedUnlocked)) {
-      return;
-    }
-    justUnlockedAdvanced = false;
+    if (!isRoomUnlocked(target)) return;
     round = Round.generate(
       random,
       room: target,
-      difficulty: difficulty ?? round.difficulty,
       unlockedItems: [
         for (final id in _ownedGoods)
           if (shopGoods[id] case ShopGood(
@@ -183,12 +199,21 @@ class TidyState extends ChangeNotifier {
     notifyListeners();
   }
 
+  int get _scoreStars => switch (round.score) {
+    100 => 2,
+    >= 60 => 1,
+    _ => 0,
+  };
+
+  int get roundStars => _scoreStars + (roomTask == RoomTask.completed ? 1 : 0);
+
   void finish() {
     if (!active || reviewing) return;
-    stars++;
-    justUnlockedAdvanced = !advancedUnlocked && round.qualifiesForAdvanced;
-    if (justUnlockedAdvanced) advancedUnlocked = true;
-    onProgressChanged();
+    final reward = _scoreStars;
+    if (reward > 0) {
+      stars += reward;
+      onProgressChanged();
+    }
     dragGeneration++;
     reviewing = true;
     notifyListeners();

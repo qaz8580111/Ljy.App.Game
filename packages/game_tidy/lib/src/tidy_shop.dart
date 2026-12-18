@@ -14,7 +14,31 @@ class TidyShop extends StatefulWidget {
   State<TidyShop> createState() => _TidyShopState();
 }
 
+enum _ShopCategory {
+  all('全部', 'all'),
+  companions('任务伙伴', 'companions'),
+  roomItems('整理道具', 'room-items'),
+  decorations('空间装饰', 'decorations'),
+  wearables('角色换装', 'wearables'),
+  stickers('收藏贴纸', 'other'),
+  collection('我的收藏', 'collection');
+
+  const _ShopCategory(this.label, this.keySuffix);
+
+  final String label;
+  final String keySuffix;
+
+  static _ShopCategory of(ShopGood good) {
+    if (good.character != null) return companions;
+    if (good.room != null && good.itemId != null) return roomItems;
+    if (good.decorationArt != null) return decorations;
+    if (good.wearable != null) return wearables;
+    return stickers;
+  }
+}
+
 class _TidyShopState extends State<TidyShop> {
+  _ShopCategory _category = _ShopCategory.all;
   String? _confirming;
 
   @override
@@ -22,16 +46,21 @@ class _TidyShopState extends State<TidyShop> {
     listenable: widget.state,
     builder: (context, _) {
       final state = widget.state;
-      final owned = state.ownedGoods;
       final theme = Theme.of(context).textTheme;
+      final goods = shopGoods.entries.where((entry) {
+        return switch (_category) {
+          _ShopCategory.all => true,
+          _ShopCategory.collection => state.ownedGoods.contains(entry.key),
+          _ => _ShopCategory.of(entry.value) == _category,
+        };
+      }).toList();
       return SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 760),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 760),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Row(
                     children: [
@@ -48,20 +77,64 @@ class _TidyShopState extends State<TidyShop> {
                       ),
                     ],
                   ),
-                  for (final entry in shopGoods.entries)
-                    _goodCard(entry.key, entry.value),
-                  const SizedBox(height: 12),
-                  Text('我的收藏', style: theme.titleLarge),
-                  if (!shopGoods.keys.any(owned.contains))
-                    const Text('还没有收藏，兑换后会显示在这里。'),
-                  for (final entry in shopGoods.entries)
-                    if (owned.contains(entry.key))
-                      Card(
-                        child: ListTile(
-                          leading: _picture(entry.key, entry.value),
-                          title: Text(entry.value.name),
-                        ),
+                  Expanded(
+                    child: LayoutBuilder(
+                      builder: (context, constraints) => Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          SizedBox(
+                            width: constraints.maxWidth < 400 ? 84 : 116,
+                            child: Material(
+                              color: Theme.of(context).colorScheme.surface,
+                              borderRadius: BorderRadius.circular(12),
+                              child: SingleChildScrollView(
+                                primary: false,
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    const Padding(
+                                      padding: EdgeInsets.symmetric(
+                                        vertical: 4,
+                                      ),
+                                      child: Text(
+                                        '商品分类',
+                                        textAlign: TextAlign.center,
+                                      ),
+                                    ),
+                                    for (final category in _ShopCategory.values)
+                                      _categoryButton(category),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: ListView.builder(
+                              key: ValueKey(_category),
+                              primary: false,
+                              itemCount: goods.isEmpty ? 1 : goods.length,
+                              itemBuilder: (context, index) {
+                                if (goods.isEmpty) {
+                                  return Padding(
+                                    padding: const EdgeInsets.all(12),
+                                    child: Text(
+                                      _category == _ShopCategory.collection
+                                          ? '还没有收藏，兑换后会显示在这里。'
+                                          : '这个分类暂无商品。',
+                                    ),
+                                  );
+                                }
+                                final entry = goods[index];
+                                return _goodCard(entry.key, entry.value);
+                              },
+                            ),
+                          ),
+                        ],
                       ),
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -71,6 +144,32 @@ class _TidyShopState extends State<TidyShop> {
     },
   );
 
+  Widget _categoryButton(_ShopCategory category) {
+    final selected = _category == category;
+    final colors = Theme.of(context).colorScheme;
+    return Semantics(
+      selected: selected,
+      child: TextButton(
+        key: ValueKey('tidy-shop-category-${category.keySuffix}'),
+        style: TextButton.styleFrom(
+          minimumSize: const Size(0, 32),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+          backgroundColor: selected ? colors.secondaryContainer : null,
+          foregroundColor: selected ? colors.onSecondaryContainer : null,
+        ),
+        onPressed: () {
+          if (selected) return;
+          setState(() {
+            _category = category;
+            _confirming = null;
+          });
+        },
+        child: Text(category.label, textAlign: TextAlign.center),
+      ),
+    );
+  }
+
   Widget _goodCard(String id, ShopGood good) {
     final state = widget.state;
     final owned = state.ownedGoods.contains(id);
@@ -78,11 +177,11 @@ class _TidyShopState extends State<TidyShop> {
     final confirming = _confirming == id && !owned;
     final room = good.room;
     final hint = good.decorationArt != null
-        ? (owned ? '可在储藏室自由摆放' : '兑换后可在储藏室自由摆放')
+        ? (owned ? '可在我的空间自由摆放' : '兑换后可在我的空间自由摆放')
         : good.wearable != null
-        ? (owned ? '在储藏室的角色换装中穿戴' : '兑换后可在储藏室为伙伴换装')
+        ? (owned ? '可在我的空间为卧室角色穿戴' : '兑换后可在我的空间为卧室角色换装')
         : good.character != null
-        ? (owned ? '可在主菜单选择此伙伴' : '兑换后可在主菜单选择此伙伴')
+        ? (owned ? '可在我的空间选择此伙伴' : '兑换后可在我的空间选择此伙伴')
         : room != null && good.itemId != null
         ? (owned ? '从下一局${room.label}开始加入整理' : '兑换后从下一局${room.label}开始加入整理')
         : null;
@@ -93,22 +192,38 @@ class _TidyShopState extends State<TidyShop> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: _picture(id, good),
-              title: Text(good.name),
-              isThreeLine: hint != null,
-              subtitle: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    hint == null ? '${good.price} 星' : '兑换价：${good.price} 星',
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  width: 40,
+                  height: 44,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: _picture(id, good),
                   ),
-                  if (hint != null) Text(hint),
-                ],
-              ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        good.name,
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                      Text(
+                        hint == null
+                            ? '${good.price} 星'
+                            : '兑换价：${good.price} 星',
+                      ),
+                      if (hint != null) Text(hint),
+                    ],
+                  ),
+                ),
+              ],
             ),
+            const SizedBox(height: 8),
             if (confirming) ...[
               Text('花费 ${good.price} 星兑换${good.name}？'),
               Wrap(

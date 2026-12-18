@@ -39,38 +39,38 @@ class ShopGood {
 }
 
 const shopGoods = <String, ShopGood>{
-  'cat_sticker': ShopGood('小猫贴纸', 3),
-  'bear_companion': ShopGood('小熊伙伴', 4, character: TaskCharacter.bear),
-  'rabbit_companion': ShopGood('小兔伙伴', 4, character: TaskCharacter.rabbit),
+  'cat_sticker': ShopGood('小猫贴纸', 5),
+  'bear_companion': ShopGood('小熊伙伴', 10, character: TaskCharacter.bear),
+  'rabbit_companion': ShopGood('小兔伙伴', 10, character: TaskCharacter.rabbit),
   'bedroom_bonus': ShopGood(
     '彩虹皮球',
-    2,
+    5,
     room: Room.bedroom,
     itemId: 'rainbow_ball',
   ),
   'kitchen_bonus': ShopGood(
     '星星餐盘',
-    2,
+    5,
     room: Room.kitchen,
     itemId: 'star_plate',
   ),
   'study_bonus': ShopGood(
     '月亮笔记本',
-    2,
+    5,
     room: Room.study,
     itemId: 'moon_notebook',
   ),
-  'storage_ball': ShopGood('彩虹球装饰', 2, decorationArt: 'rainbow_ball'),
-  'storage_plate': ShopGood('星星盘装饰', 2, decorationArt: 'star_plate'),
-  'storage_book': ShopGood('月亮本装饰', 2, decorationArt: 'moon_notebook'),
+  'storage_ball': ShopGood('彩虹球装饰', 6, decorationArt: 'rainbow_ball'),
+  'storage_plate': ShopGood('星星盘装饰', 6, decorationArt: 'star_plate'),
+  'storage_book': ShopGood('月亮本装饰', 6, decorationArt: 'moon_notebook'),
   'star_clip': ShopGood(
     '星星发夹',
-    2,
+    8,
     wearable: (slot: WearableSlot.accessory, art: WearableArt.starClip),
   ),
   'blue_scarf': ShopGood(
     '蓝色领巾',
-    2,
+    8,
     wearable: (slot: WearableSlot.clothing, art: WearableArt.blueScarf),
   ),
 };
