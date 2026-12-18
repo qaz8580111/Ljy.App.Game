@@ -191,8 +191,8 @@ class Round {
   final Map<String, Offset> positions;
 
   bool isCorrect(String id) {
-    final foot = positions[id]! + Offset(0, objectSize.height / 2);
-    return zones[items[id]!.storage]!.any((zone) => zone.contains(foot));
+    final center = positions[id]!;
+    return zones[items[id]!.storage]!.any((zone) => zone.contains(center));
   }
 
   int get correctCount => positions.keys.where(isCorrect).length;

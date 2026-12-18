@@ -5,6 +5,8 @@ import 'package:flutter/foundation.dart';
 
 import 'rules.dart';
 
+enum CatEvent { hidden, waiting, returnedSock, playedBall }
+
 class TidyState extends ChangeNotifier {
   TidyState({
     required this.round,
@@ -14,7 +16,7 @@ class TidyState extends ChangeNotifier {
     required this.studyUnlocked,
     required this.advancedUnlocked,
     required this.onProgressChanged,
-  });
+  }) : _activityTrigger = 1 + random.nextInt(3);
 
   Round round;
   final Random random;
@@ -27,6 +29,14 @@ class TidyState extends ChangeNotifier {
   bool active = false;
   bool reviewing = false;
   int dragGeneration = 0;
+  int _activityTrigger;
+  final _placedForActivity = <String>{};
+  CatEvent _catEvent = CatEvent.hidden;
+  CatEvent get catEvent => _catEvent;
+  bool _roomActivityAvailable = false;
+  bool _roomActivityCompleted = false;
+  bool get roomActivityAvailable =>
+      _roomActivityAvailable && !_roomActivityCompleted;
 
   void setActive(bool value) {
     if (active == value) return;
@@ -71,6 +81,11 @@ class TidyState extends ChangeNotifier {
       difficulty: difficulty ?? round.difficulty,
     );
     reviewing = false;
+    _activityTrigger = 1 + random.nextInt(3);
+    _placedForActivity.clear();
+    _catEvent = CatEvent.hidden;
+    _roomActivityAvailable = false;
+    _roomActivityCompleted = false;
     dragGeneration++;
     notifyListeners();
   }
@@ -97,6 +112,32 @@ class TidyState extends ChangeNotifier {
   void move(String id, Offset position, int generation) {
     if (!canMove(generation)) return;
     round.move(id, position);
+    // 每件物品只有第一次正确归位计入彩蛋进度，不影响结算。
+    if (_placedForActivity.length < _activityTrigger &&
+        round.isCorrect(id) &&
+        _placedForActivity.add(id) &&
+        _placedForActivity.length == _activityTrigger) {
+      if (round.room == Room.bedroom) {
+        _catEvent = CatEvent.waiting;
+      } else {
+        _roomActivityAvailable = true;
+      }
+    }
+    notifyListeners();
+  }
+
+  void completeRoomActivity(Round playedRound) {
+    // 弹窗会暂停房间拖拽，但仍可完成本局彩蛋。
+    if (reviewing || round != playedRound || !roomActivityAvailable) {
+      return;
+    }
+    _roomActivityCompleted = true;
+    notifyListeners();
+  }
+
+  void interactWithCat({required bool giveBall, required int generation}) {
+    if (!canMove(generation) || _catEvent != CatEvent.waiting) return;
+    _catEvent = giveBall ? CatEvent.playedBall : CatEvent.returnedSock;
     notifyListeners();
   }
 }

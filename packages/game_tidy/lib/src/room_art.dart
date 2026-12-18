@@ -32,6 +32,63 @@ class StudyArt extends StatelessWidget {
   );
 }
 
+class CatArt extends StatelessWidget {
+  const CatArt({super.key});
+
+  @override
+  Widget build(BuildContext context) =>
+      const CustomPaint(size: Size(80, 64), painter: _CatPainter());
+}
+
+class _CatPainter extends CustomPainter {
+  const _CatPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.scale(size.width / 80, size.height / 64);
+    final a = _Art(canvas);
+    const fur = Color(0xffffb769);
+    const stripe = Color(0xffb86d3f);
+    a.shape(
+      Path()
+        ..moveTo(57, 49)
+        ..quadraticBezierTo(76, 44, 72, 30)
+        ..quadraticBezierTo(78, 24, 79, 33)
+        ..quadraticBezierTo(83, 48, 59, 55)
+        ..close(),
+      fur,
+      edge: _ink,
+    );
+    a.rounded(const Rect.fromLTWH(23, 36, 43, 24), 12, fur, edge: _ink);
+    a.polygon(
+      const [Offset(9, 30), Offset(11, 7), Offset(28, 20)],
+      fur,
+      edge: _ink,
+    );
+    a.polygon(
+      const [Offset(35, 20), Offset(52, 7), Offset(54, 32)],
+      fur,
+      edge: _ink,
+    );
+    a.polygon(const [Offset(13, 23), Offset(14, 13), Offset(22, 21)], _pink);
+    a.polygon(const [Offset(42, 21), Offset(50, 13), Offset(51, 23)], _pink);
+    a.rounded(const Rect.fromLTWH(7, 18, 48, 36), 18, fur, edge: _ink);
+    a.oval(const Rect.fromLTWH(20, 35, 23, 16), _cream);
+    a.line(29, 20, 30, 25, stripe, 2);
+    a.line(34, 20, 33, 25, stripe, 2);
+    a.dot(21, 32, 2.4, _ink);
+    a.dot(42, 32, 2.4, _ink);
+    a.dot(31, 39, 2.5, _pink);
+    a.line(12, 39, 18, 40, _ink, 1);
+    a.line(45, 40, 51, 39, _ink, 1);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _CatPainter oldDelegate) => false;
+}
+
 class ItemArt extends StatelessWidget {
   const ItemArt({super.key, required this.id});
 
