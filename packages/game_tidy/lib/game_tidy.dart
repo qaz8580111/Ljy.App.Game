@@ -10,7 +10,10 @@ import 'src/tidy_page.dart';
 import 'src/tidy_state.dart';
 
 final class TidyModule implements GameModule {
-  const TidyModule();
+  const TidyModule({this.remote, this.remoteForSession});
+
+  final TidyRemote? remote;
+  final TidyRemote? Function()? remoteForSession;
 
   @override
   GameManifest get manifest => const GameManifest(
@@ -24,19 +27,38 @@ final class TidyModule implements GameModule {
   );
 
   @override
-  GameSession createSession(GameContext context) => _TidySession(context);
+  GameSession createSession(GameContext context) => _TidySession(
+    context,
+    remoteForSession != null ? remoteForSession!() : remote,
+  );
 }
 
 final class _TidySession extends GameSession {
-  _TidySession(this.context);
+  _TidySession(this.context, this.remote);
 
   final GameContext context;
+  final TidyRemote? remote;
   final _random = Random();
   TidyState? _state;
   Future<void> _writes = Future<void>.value();
 
   @override
   Future<void> load(GameCancellation cancellation) async {
+    final remote = this.remote;
+    if (remote != null) {
+      if (cancellation.isCancelled) return;
+      final state = _state = TidyState(
+        round: Round.generate(_random),
+        random: _random,
+        stars: 0,
+        kitchenUnlocked: false,
+        studyUnlocked: false,
+        onProgressChanged: () {},
+        remote: remote,
+      );
+      unawaited(state.refreshRemoteProgress());
+      return;
+    }
     int stars = 0;
     var kitchenUnlocked = false;
     var studyUnlocked = false;

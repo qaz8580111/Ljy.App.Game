@@ -1,8 +1,382 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
+import 'package:game_core/game_core.dart';
 
 import 'room_art.dart';
 import 'shop_catalog.dart';
 import 'tidy_state.dart';
+import 'tidy_transactions.dart';
+
+class TidyRemoteShop extends StatefulWidget {
+  const TidyRemoteShop({super.key, required this.state, required this.onClose});
+
+  final TidyState state;
+  final VoidCallback onClose;
+
+  @override
+  State<TidyRemoteShop> createState() => _TidyRemoteShopState();
+}
+
+class _TidyRemoteShopState extends State<TidyRemoteShop> {
+  bool _collection = false;
+  bool _loading = true;
+  bool _refreshing = false;
+  bool _hasLoaded = false;
+  bool _redeeming = false;
+  bool _catalogUnavailable = false;
+  String? _error;
+  List<TidyRemoteGood> _goods = const [];
+  final Map<(String, String, String), Future<Uint8List?>> _images = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _refresh();
+  }
+
+  Future<void> _refresh() async {
+    if (_refreshing || _redeeming) return;
+    final remote = widget.state.remote!;
+    setState(() {
+      _loading = !_hasLoaded;
+      _refreshing = true;
+      _error = null;
+    });
+    final progress = widget.state.refreshRemoteProgress();
+    try {
+      final goods = await remote.shop();
+      if (!mounted) return;
+      setState(() {
+        _goods = List.unmodifiable(goods);
+        _hasLoaded = true;
+        _catalogUnavailable = false;
+        _images.clear();
+      });
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _catalogUnavailable = true;
+          _error = TidyState.remoteError(error, '商店加载失败，请重试。');
+        });
+      }
+    } finally {
+      await progress;
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _refreshing = false;
+        });
+      }
+    }
+  }
+
+  void _showTransactions() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (context) => SizedBox(
+        height: MediaQuery.sizeOf(context).height * .82,
+        child: TidyTransactionSheet(state: widget.state),
+      ),
+    );
+  }
+
+  static String _insufficientMessage(TidyRemoteGood good, int balance) =>
+      '星星余额不足，当前 $balance 星，兑换${good.displayName}需要 ${good.starPrice} 星。';
+
+  /// 兑换前先用前端已获取的余额校验，余额不足时只做页面提示，不请求接口。
+  bool _ensureAffordable(TidyRemoteGood good) {
+    final state = widget.state;
+    if (!state.hasRemoteProgress) {
+      setState(() => _error = '星星余额尚未加载，请稍后重试。');
+      return false;
+    }
+    if (state.stars < good.starPrice) {
+      setState(() => _error = _insufficientMessage(good, state.stars));
+      return false;
+    }
+    return true;
+  }
+
+  Future<void> _redeem(TidyRemoteGood good) async {
+    if (!_ensureAffordable(good)) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('确认兑换'),
+        content: Text(
+          '现有 ${widget.state.stars} 星，将花费 ${good.starPrice} 星兑换${good.displayName}。',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: widget.state.stars >= good.starPrice
+                ? () => Navigator.pop(context, true)
+                : null,
+            child: Text(
+              widget.state.stars >= good.starPrice ? '确认兑换' : '星星余额不足',
+            ),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || confirmed != true) return;
+    if (!_ensureAffordable(good)) return;
+    setState(() {
+      _redeeming = true;
+      _error = null;
+    });
+    var refreshCatalog = false;
+    try {
+      await widget.state.redeemRemoteGood(good.sku);
+    } catch (error) {
+      refreshCatalog = error is TidyRemoteException && error.status == 404;
+      if (mounted) {
+        // 服务端仍可能返回余额不足（如 Code=2），统一提取消息在页面展示。
+        setState(() {
+          _error = TidyState.remoteError(error, '兑换失败，请重试。');
+        });
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _redeeming = false);
+        if (refreshCatalog) await _refresh();
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: widget.state,
+    builder: (context, _) {
+      final theme = Theme.of(context).textTheme;
+      final goods =
+          _goods
+              .where((good) => !_collection || widget.state.ownsSku(good.sku))
+              .toList()
+            ..sort((a, b) {
+              final sort = a.sortOrder.compareTo(b.sortOrder);
+              return sort != 0 ? sort : a.sku.compareTo(b.sku);
+            });
+      bool matchesGood(String owned, TidyRemoteGood good) =>
+          good.sku == owned ||
+          (owned.startsWith('remote_') &&
+              owned.substring('remote_'.length) == good.sku);
+      final retired = _collection
+          ? (widget.state.ownedSkus
+                .where((sku) => !_goods.any((good) => matchesGood(sku, good)))
+                .toList()
+              ..sort())
+          : const <String>[];
+      return SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 1100),
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                children: [
+                  Row(
+                    children: [
+                      TidyBackButton(
+                        tooltip: '返回菜单',
+                        onPressed: widget.onClose,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(child: Text('星星商店', style: theme.headlineSmall)),
+                      IconButton(
+                        tooltip: '星星记录',
+                        onPressed: _showTransactions,
+                        icon: const Icon(Icons.receipt_long_rounded),
+                      ),
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: const Color(0xffffe29b),
+                          borderRadius: BorderRadius.circular(24),
+                          border: Border.all(color: const Color(0xffd08a23)),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 4,
+                          ),
+                          child: Text(
+                            widget.state.hasRemoteProgress
+                                ? '${widget.state.stars} 星'
+                                : '余额 —',
+                            key: const ValueKey('tidy-shop-balance'),
+                            style: theme.titleLarge?.copyWith(
+                              color: const Color(0xff633300),
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (_loading ||
+                      _refreshing ||
+                      widget.state.loadingRemoteProgress)
+                    const LinearProgressIndicator(),
+                  if (_error != null ||
+                      widget.state.remoteProgressError != null)
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            _error ?? widget.state.remoteProgressError!,
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: _refresh,
+                          child: const Text('重试'),
+                        ),
+                      ],
+                    ),
+                  Row(
+                    children: [
+                      ChoiceChip(
+                        label: const Text('全部商品'),
+                        selected: !_collection,
+                        onSelected: (_) => setState(() => _collection = false),
+                      ),
+                      const SizedBox(width: 8),
+                      ChoiceChip(
+                        label: const Text('我的收藏'),
+                        selected: _collection,
+                        onSelected: (_) => setState(() => _collection = true),
+                      ),
+                      const Spacer(),
+                      IconButton(
+                        tooltip: '刷新商店',
+                        onPressed: _refreshing ? null : _refresh,
+                        icon: const Icon(Icons.refresh),
+                      ),
+                    ],
+                  ),
+                  Expanded(
+                    child: _loading
+                        ? const Center(child: CircularProgressIndicator())
+                        : _catalogUnavailable && !_hasLoaded && !_collection
+                        ? const Center(child: Text('无法加载商品，请重试。'))
+                        : _goodsGrid(goods, retired),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    },
+  );
+
+  Widget _goodsGrid(List<TidyRemoteGood> goods, List<String> retired) {
+    if (goods.isEmpty && retired.isEmpty) {
+      return Center(child: Text(_collection ? '还没有已兑换的商品。' : '暂无商品。'));
+    }
+    return LayoutBuilder(
+      builder: (context, bounds) {
+        const gap = 10.0;
+        final columns = ((bounds.maxWidth + gap) / 190).floor().clamp(1, 5);
+        final cardWidth = (bounds.maxWidth - gap * (columns - 1)) / columns;
+        final children = <Widget>[
+          for (final sku in retired)
+            _retiredCard(sku, cardWidth, bounds.maxHeight),
+          for (final good in goods)
+            _goodCard(good, cardWidth, bounds.maxHeight),
+        ];
+        return ListView(
+          children: [Wrap(spacing: gap, runSpacing: gap, children: children)],
+        );
+      },
+    );
+  }
+
+  Widget _retiredCard(String sku, double width, double height) => SizedBox(
+    width: width,
+    child: Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          children: [
+            SizedBox(
+              height: (height * .3).clamp(80.0, 140.0),
+              child: const Icon(Icons.inventory_2_outlined, size: 48),
+            ),
+            Text(
+              _hasLoaded && !_catalogUnavailable
+                  ? '已收藏 · 暂未上架'
+                  : '已收藏 · 商品信息暂不可用',
+            ),
+            Text(sku, maxLines: 1, overflow: TextOverflow.ellipsis),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  Widget _goodCard(TidyRemoteGood good, double width, double height) {
+    final owned = widget.state.ownsSku(good.sku);
+    final future = _images.putIfAbsent(
+      (good.sku, good.imageUrl, good.updatedAt),
+      () => Future<Uint8List?>.sync(
+        () => widget.state.remote!.image(good.imageUrl),
+      ),
+    );
+    return SizedBox(
+      width: width,
+      child: Card(
+        clipBehavior: Clip.antiAlias,
+        child: Padding(
+          padding: const EdgeInsets.all(8),
+          child: Column(
+            children: [
+              SizedBox(
+                height: (height * .3).clamp(80.0, 140.0),
+                child: FutureBuilder<Uint8List?>(
+                  future: future,
+                  builder: (context, snapshot) {
+                    const placeholder = Center(
+                      child: Icon(Icons.broken_image_outlined, size: 44),
+                    );
+                    if (snapshot.hasError) return placeholder;
+                    final bytes = snapshot.data;
+                    if (bytes != null && bytes.isNotEmpty) {
+                      return Image.memory(
+                        bytes,
+                        fit: BoxFit.contain,
+                        errorBuilder: (context, error, stack) => placeholder,
+                      );
+                    }
+                    if (snapshot.connectionState == ConnectionState.done) {
+                      return placeholder;
+                    }
+                    return const Center(child: CircularProgressIndicator());
+                  },
+                ),
+              ),
+              Text(
+                good.displayName,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+              Text('${good.starPrice} 星'),
+              FilledButton(
+                onPressed: owned || _redeeming ? null : () => _redeem(good),
+                child: Text(owned ? '已收藏' : '兑换'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 class TidyShop extends StatefulWidget {
   const TidyShop({super.key, required this.state, required this.onClose});
@@ -242,12 +616,8 @@ class _TidyShopState extends State<TidyShop> {
     final canAfford = state.stars >= good.price;
     final confirming = _confirming == id && !owned;
     final room = good.room;
-    final hint = good.decorationArt != null
+    final hint = TidyState.isPlaceableGood(id)
         ? (owned ? '可在我的空间自由摆放' : '兑换后可在我的空间自由摆放')
-        : good.wearable != null
-        ? '可在「我的空间 → 我的物品」穿戴'
-        : id == 'cat_sticker'
-        ? '可在「我的空间 → 我的物品」查看'
         : good.character != null
         ? (owned ? '可在选关页选择此伙伴' : '兑换后可在选关页选择此伙伴')
         : room != null && good.itemId != null

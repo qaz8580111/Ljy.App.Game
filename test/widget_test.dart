@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -8,13 +9,108 @@ import 'package:game_core/game_core.dart';
 import 'package:game_tidy/game_tidy.dart';
 import 'package:game_tidy/src/rules.dart';
 import 'package:game_tidy/src/tidy_page.dart';
+import 'package:game_tidy/src/tidy_state.dart';
 import 'package:ljy_app_game/app/app.dart';
 import 'package:ljy_app_game/app/catalog/catalog_page.dart';
 import 'package:ljy_app_game/app/games/game_registry.dart';
 import 'package:ljy_app_game/app/games/game_session_coordinator.dart';
 import 'package:ljy_app_game/app/catalog/catalog_view_model.dart';
 
+class _TaskRandom implements Random {
+  int next = 0;
+  int? lastMax;
+
+  @override
+  int nextInt(int max) {
+    lastMax = max;
+    final result = next;
+    next = 0;
+    return result;
+  }
+
+  @override
+  bool nextBool() => false;
+
+  @override
+  double nextDouble() => 0;
+}
+
 void main() {
+  test('小猫任务候选覆盖本局所有物品，交付按原分类计分且只奖励一次', () {
+    final initial = Round.generate(Random(31), unlockedItems: ['rainbow_ball']);
+    final ids = initial.positions.keys.toList();
+    final placedId = ids.last;
+    expect(ids, contains('rainbow_ball'));
+    expect(ids, isNot(contains('star_plate')));
+    for (var index = 0; index < ids.length; index++) {
+      final random = _TaskRandom();
+      var saves = 0;
+      final state = TidyState(
+        round: Round.generate(Random(31), unlockedItems: ['rainbow_ball']),
+        random: random,
+        stars: 0,
+        kitchenUnlocked: true,
+        studyUnlocked: false,
+        ownedGoods: {'bedroom_bonus', 'kitchen_bonus'},
+        onProgressChanged: () => saves++,
+      );
+      state.setActive(true);
+      final generation = state.dragGeneration;
+      final round = state.round;
+      final id = ids[index];
+      final storage = round.itemDetails(id).storage;
+      Offset home(String id) =>
+          zones[round.itemDetails(id).storage]!.first.center;
+
+      random.next = index;
+      state.move(placedId, home(placedId), generation);
+      expect(random.lastMax, ids.length);
+      expect(state.roomTask, RoomTask.waiting);
+      expect(ids.where(state.isCatTaskItem), [id]);
+      expect(state.taskRequest, contains(round.itemDetails(id).name));
+      expect(
+        round.positions[id],
+        id == placedId ? home(placedId) : initial.positions[id],
+      );
+      final wrong = ids.firstWhere((candidate) => candidate != id);
+      const catSpot = Offset(365, 275);
+      const itemSpot = Offset(415, 290);
+      state.deliverRoomTask(wrong, generation, catSpot, itemSpot);
+      state.deliverRoomTask(id, generation - 1, catSpot, itemSpot);
+      expect(state.stars, 0);
+      expect(saves, 0);
+      state.deliverRoomTask(id, generation, catSpot, itemSpot);
+      expect(state.catDeliverySpot, catSpot);
+      expect(round.positions[id], itemSpot);
+      expect(round.isCorrect(id), isFalse);
+      final raw = round.countsFor(storage);
+      expect(state.countsFor(storage), (
+        correct: raw.correct + 1,
+        incorrect: raw.incorrect - 1,
+      ));
+      state.deliverRoomTask(id, generation, catSpot, itemSpot);
+      state.move(id, home(id), generation);
+      expect(round.positions[id], itemSpot);
+      expect(state.stars, 1);
+      expect(saves, 1);
+
+      for (final remaining in ids.where((candidate) => candidate != id)) {
+        state.move(remaining, home(remaining), generation);
+      }
+      expect(state.score, 100);
+      expect(state.roundStars, 3);
+      state.finish();
+      state.finish();
+      expect(state.stars, 3);
+      expect(saves, 2);
+      state.newRound();
+      expect(state.roomTask, RoomTask.hidden);
+      expect(state.catDeliverySpot, isNull);
+      expect(state.round.positions, contains('rainbow_ball'));
+      expect(state.round.positions, isNot(contains('star_plate')));
+      state.dispose();
+    }
+  });
   for (final (roomId, roomName, groups) in [
     (
       'bedroom',
@@ -77,6 +173,8 @@ void main() {
 
       final character = find.byKey(const ValueKey('tidy-task-character'));
       final prop = find.byKey(const ValueKey('tidy-item-room-task-prop'));
+      final waitingGlow = find.byKey(const ValueKey('tidy-task-glow'));
+      Finder item(String id) => find.byKey(ValueKey('tidy-item-$id'));
       await tap(find.byKey(const ValueKey('catalog-featured-play-tidy')));
       await tap(find.byKey(const ValueKey('tidy-start')));
       await tap(find.byKey(ValueKey('tidy-select-$roomId')));
@@ -121,17 +219,19 @@ void main() {
         return placed;
       }
 
-      final semantics = tester.ensureSemantics();
-      String requestName() {
+      Set<String> visibleIds() => {
+        for (final id in groups.expand((group) => group))
+          if (item(id).evaluate().isNotEmpty) id,
+      };
+      String requestedId() {
         final prompt = tester.widget<Text>(find.textContaining('小猫：')).data!;
-        final name = RegExp(r'^小猫：可以把(.+)给我吗？$').firstMatch(prompt)!.group(1)!;
-        expect(['彩虹球', '星星盘', '月亮笔记本'], contains(name));
-        expect(find.bySemanticsLabel('任务道具：$name'), findsOneWidget);
-        return name;
+        return visibleIds().singleWhere((id) {
+          return prompt == '小猫：可以把${items[id]!.name}给我吗？';
+        });
       }
 
       final placements = visiblePlacements();
-      var placed = await triggerTask();
+      final placed = await triggerTask();
       expect(character, findsOneWidget);
       expect(
         find.descendant(
@@ -140,9 +240,25 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(prop, findsOneWidget);
+      expect(prop, findsNothing);
       expect(await store.read('progress'), progress);
-      final firstRequest = requestName();
+      final id = requestedId();
+      final requested = item(id);
+      expect(
+        visibleIds(),
+        unorderedEquals(placements.map((entry) => entry.$1)),
+      );
+      expect(
+        find.descendant(of: requested, matching: waitingGlow),
+        findsOneWidget,
+      );
+      final original = placements.singleWhere((entry) => entry.$1 == id);
+      if (placements.take(placed).contains(original)) {
+        final expected =
+            board.topLeft +
+            Offset(board.width * original.$2.dx, board.height * original.$2.dy);
+        expect((tester.getCenter(requested) - expected).distance, lessThan(1));
+      }
       final entrance = tester.getCenter(character);
       await tester.pump(const Duration(milliseconds: 900));
       final walking = tester.getCenter(character);
@@ -152,18 +268,28 @@ void main() {
       await tester.tap(find.text('继续游戏'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
-      await drag(prop, entrance);
+      final other = placements
+          .skip(placed)
+          .firstWhere((entry) => entry.$1 != id);
+      await drag(item(other.$1), tester.getCenter(character));
       await tester.pump();
-      expect(prop, findsOneWidget);
+      final miss = board.topLeft + Offset(board.width * .4, board.height * .56);
+      await drag(requested, miss);
+      await tester.pump();
+      expect((tester.getCenter(requested) - miss).distance, lessThan(1));
+      expect(
+        find.descendant(of: requested, matching: waitingGlow),
+        findsOneWidget,
+      );
       expect(await store.read('progress'), progress);
 
-      final start = tester.getCenter(prop);
+      final start = tester.getCenter(requested);
       final target = tester.getCenter(character);
       final hand = await tester.startGesture(start);
       await hand.moveTo(start + const Offset(0, 36));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
-      expect(tester.getCenter(character), target);
+      expect((tester.getCenter(character) - target).distance, lessThan(.01));
       await hand.moveTo(target);
       await tester.pump();
       await hand.up();
@@ -171,22 +297,36 @@ void main() {
       expect(find.textContaining('任务完成'), findsOneWidget);
       expect(find.textContaining('+1 星'), findsOneWidget);
       expect(prop, findsNothing);
+      expect(waitingGlow, findsNothing);
+      expect(requested, findsOneWidget);
+      expect((tester.getCenter(character) - target).distance, lessThan(.01));
+      final delivered = tester.getCenter(requested);
+      expect((delivered - target).distance, lessThan(100));
+      expect(delivered.dx, greaterThan(target.dx));
+      expect(jsonDecode((await store.read('progress'))!)['stars'], 1);
+      await drag(requested, target);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 4));
+      expect((tester.getCenter(character) - target).distance, lessThan(.01));
+      expect((tester.getCenter(requested) - delivered).distance, lessThan(.01));
       expect(jsonDecode((await store.read('progress'))!)['stars'], 1);
 
       final perfect = roomId == 'bedroom';
       if (perfect) {
-        for (final (id, point) in placements.skip(placed)) {
+        for (final (otherId, point) in placements.skip(placed)) {
+          if (otherId == id) continue;
           await drag(
-            find.byKey(ValueKey('tidy-item-$id')),
+            item(otherId),
             board.topLeft +
                 Offset(board.width * point.dx, board.height * point.dy),
           );
           await tester.pumpAndSettle();
-          placed++;
         }
       }
       await tap(find.byTooltip('整理好了'));
-      final score = (100 * placed / placements.length).round();
+      final correct =
+          placed + (placements.take(placed).contains(original) ? 0 : 1);
+      final score = perfect ? 100 : (100 * correct / placements.length).round();
       final stars = perfect ? 3 : 1;
       expect(find.text('$score 分'), findsOneWidget);
       expect(find.text('本局获得 $stars 星 · 共 $stars 星'), findsOneWidget);
@@ -196,10 +336,12 @@ void main() {
       expect(find.text('知道了'), findsNothing);
       expect(character, findsNothing);
       expect(prop, findsNothing);
+      expect(waitingGlow, findsNothing);
+      expect(find.textContaining('任务完成'), findsNothing);
       await triggerTask();
-      expect(requestName(), isNot(firstRequest));
-      await tester.pumpAndSettle();
-      semantics.dispose();
+      expect(item(requestedId()), findsOneWidget);
+      expect(waitingGlow, findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
     });
   }
   for (final isPhone in [true, false]) {
@@ -853,6 +995,7 @@ void main() {
     expect(catAction('小猫贴纸'), findsOneWidget);
     expect(bearCard, findsOneWidget);
     await tap(category('other'));
+    expect(catAction('兑换后可在我的空间自由摆放'), findsOneWidget);
     await tap(catAction('兑换'));
     await tap(catAction('取消'));
     expect(catAction('确认兑换'), findsNothing);
@@ -886,32 +1029,56 @@ void main() {
     await expectBalance(11);
     await tap(back);
     final select = find.byKey(const ValueKey('tidy-select-character'));
+    final roomCat = find.byKey(const ValueKey('tidy-companion-cat'));
+    final roomBear = find.byKey(
+      const ValueKey('tidy-companion-bear_companion'),
+    );
+    final roomPicker = find.byKey(const ValueKey('tidy-companion-picker'));
     await tap(storage);
     expect(
-      find.byKey(const ValueKey('tidy-space-cat_sticker')),
+      find.byKey(const ValueKey('tidy-decoration-cat_sticker')),
       findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('tidy-decoration-bear_companion')),
+      findsNothing,
     );
     expect(select, findsNothing);
     expect(find.byKey(const ValueKey('tidy-storage-room')), findsOneWidget);
-    expect(find.text('去星星商店兑换装饰，再拖到喜欢的位置吧。'), findsOneWidget);
-    await tap(back);
-    await tap(startGame);
-    expect(select, findsOneWidget);
-    expect(find.text('小兔'), findsNothing);
-    await tap(find.text('小熊'));
+    expect(find.text('去星星商店兑换物品，再拖到喜欢的位置吧。'), findsNothing);
+    expect(roomCat, findsOneWidget);
+    expect(roomBear, findsNothing);
+    expect(roomPicker, findsOneWidget);
+    await tap(roomPicker);
+    expect(
+      find.byKey(const ValueKey('tidy-companion-option-cat')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('tidy-companion-option-bear_companion')),
+      findsOneWidget,
+    );
+    expect(find.text('小熊'), findsNothing);
+    await tap(
+      find.byKey(const ValueKey('tidy-companion-option-bear_companion')),
+    );
     expect(
       jsonDecode((await store.read('progress'))!)['selectedCharacter'],
       'bear',
     );
+    expect(roomCat, findsNothing);
+    expect(roomBear, findsOneWidget);
+    await tap(back);
+    await tap(startGame);
+    expect(select, findsNothing);
+    expect(find.text('关卡伙伴'), findsNothing);
+    expect(find.text('小熊'), findsNothing);
     await tap(back);
     await tap(find.byTooltip('返回大厅'));
     await tap(play);
-    expect(select, findsNothing);
-    await tap(startGame);
-    expect(
-      tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, '小熊')).selected,
-      isTrue,
-    );
+    await tap(storage);
+    expect(roomCat, findsNothing);
+    expect(roomBear, findsOneWidget);
     await tap(back);
     await tap(shop);
     await tap(category('room-items'));
@@ -973,11 +1140,11 @@ void main() {
     await tap(find.byTooltip('返回大厅'));
     await tester.pumpWidget(const SizedBox.shrink());
   });
-  testWidgets('我的空间换装：兑换、分别搭配、重进恢复和脱下', (tester) async {
+  testWidgets('我的空间：已购插画默认分开摆放，拖拽后重进恢复', (tester) async {
     final store = _MemoryStore();
     await store.write(
       'progress',
-      '{"schemaVersion":1,"stars":16,"ownedGoods":["bear_companion"],"outfits":{"cat":["star_clip"],"rabbit":["blue_scarf"]}}',
+      '{"schemaVersion":1,"stars":8,"ownedGoods":["bear_companion","cat_sticker","blue_scarf","storage_ball","storage_plate","storage_book"],"avatarOutfit":["blue_scarf"]}',
     );
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.binding.setSurfaceSize(const Size(844, 390));
@@ -1009,74 +1176,81 @@ void main() {
 
     final play = byKey('catalog-featured-play-tidy');
     final storage = byKey('tidy-storage-room-open');
-    final levels = byKey('tidy-start');
-    final select = byKey('tidy-select-character');
     final back = find.byTooltip('返回菜单');
-    final star = byKey('tidy-worn-starClip');
-    final scarf = byKey('tidy-worn-blueScarf');
-    final clipAction = byKey('tidy-wardrobe-star_clip');
-    final scarfAction = byKey('tidy-wardrobe-blue_scarf');
+    Finder decor(String id) => byKey('tidy-decoration-$id');
+    const ids = [
+      'cat_sticker',
+      'star_clip',
+      'blue_scarf',
+      'storage_ball',
+      'storage_plate',
+      'storage_book',
+    ];
+
+    void expectNoWardrobe() {
+      expect(byKey('tidy-wardrobe-star_clip'), findsNothing);
+      expect(byKey('tidy-wardrobe-blue_scarf'), findsNothing);
+      expect(byKey('tidy-worn-starClip'), findsNothing);
+      expect(byKey('tidy-worn-blueScarf'), findsNothing);
+    }
 
     await tap(play);
     await tap(storage);
-    expect(select, findsNothing);
-    expect(find.text('我的物品'), findsOneWidget);
-    expect(clipAction, findsNothing);
-    expect(scarfAction, findsNothing);
-    expect(star, findsNothing);
-    await tap(back);
-    await tap(levels);
-    expect(select, findsOneWidget);
-    expect(find.text('小兔'), findsNothing);
+    expect(decor('star_clip'), findsNothing);
+    expect(decor('blue_scarf'), findsOneWidget);
+    expectNoWardrobe();
     await tap(back);
     await tap(find.byKey(const ValueKey('tidy-shop-open')));
     await tap(byKey('tidy-shop-category-wearables'));
-    for (final (id, remaining) in [('star_clip', 8), ('blue_scarf', 0)]) {
-      final card = byKey('tidy-shop-$id');
-      await tap(find.descendant(of: card, matching: find.text('兑换')));
-      await tap(find.descendant(of: card, matching: find.text('确认兑换')));
-      expect(
-        tester.widget<Text>(byKey('tidy-shop-balance')).data,
-        '$remaining 星',
-      );
-      expect(jsonDecode((await store.read('progress'))!)['stars'], remaining);
+    final card = byKey('tidy-shop-star_clip');
+    Finder action(String text) =>
+        find.descendant(of: card, matching: find.text(text));
+    expect(action('兑换后可在我的空间自由摆放'), findsOneWidget);
+    await tap(action('兑换'));
+    await tap(action('确认兑换'));
+    expect(action('可在我的空间自由摆放'), findsOneWidget);
+    expect(tester.widget<Text>(byKey('tidy-shop-balance')).data, '0 星');
+
+    await tap(back);
+    await tap(storage);
+    expectNoWardrobe();
+    final bounds = <Rect>[];
+    for (final id in ids) {
+      final item = decor(id);
+      expect(item, findsOneWidget);
+      final rect = tester.getRect(item);
+      expect(bounds.any(rect.overlaps), isFalse, reason: id);
+      bounds.add(rect);
     }
-    await tap(find.byTooltip('返回菜单'));
-    await tap(storage);
-    expect(find.text('我的物品'), findsOneWidget);
-    expect(clipAction, findsOneWidget);
-    expect(scarfAction, findsOneWidget);
-    await tap(clipAction);
-    await tap(scarfAction);
-    expect(star, findsOneWidget);
-    expect(scarf, findsOneWidget);
+
+    final moved = <String, Offset>{};
+    for (final id in ids.take(3)) {
+      final item = decor(id);
+      final start = tester.getCenter(item);
+      await tester.drag(item, const Offset(-28, -42));
+      await tester.pumpAndSettle();
+      final end = tester.getCenter(item);
+      expect(end.dx, closeTo(start.dx - 28, 3));
+      expect(end.dy, closeTo(start.dy - 42, 3));
+      moved[id] = end;
+    }
+    final saved = jsonDecode((await store.read('progress'))!);
+    expect(saved['ownedGoods'], containsAll(ids));
+    expect(saved['stars'], 0);
+    expect(saved['avatarOutfit'], ['blue_scarf']);
+    for (final id in ids) {
+      expect(saved['decorPositions'][id], hasLength(2));
+      expect(saved['decorPositions'][id], everyElement(inInclusiveRange(0, 1)));
+    }
 
     await tap(back);
-    await tap(levels);
-    await tap(find.text('小熊'));
-    await tap(back);
-    await tap(storage);
-    expect(star, findsOneWidget);
-    expect(scarf, findsOneWidget);
-    var saved = jsonDecode((await store.read('progress'))!);
-    expect(saved['selectedCharacter'], 'bear');
-    expect(saved['avatarOutfit'], ['star_clip', 'blue_scarf']);
-    expect(saved['outfits'], isNull);
-
-    await tap(find.byTooltip('返回菜单'));
     await tap(find.byTooltip('返回大厅'));
     await tap(play);
     await tap(storage);
-    expect(star, findsOneWidget);
-    expect(scarf, findsOneWidget);
-    await tap(clipAction);
-    expect(star, findsNothing);
-    expect(scarf, findsOneWidget);
-    saved = jsonDecode((await store.read('progress'))!);
-    expect(saved['avatarOutfit'], ['blue_scarf']);
-    expect(saved['selectedCharacter'], 'bear');
-    expect(saved['stars'], 0);
-    expect(saved['ownedGoods'], containsAll(['star_clip', 'blue_scarf']));
+    expectNoWardrobe();
+    for (final entry in moved.entries) {
+      expect(tester.getCenter(decor(entry.key)), entry.value);
+    }
   });
 
   testWidgets('连点只打开一局，退出后重新进入可读回存档', (tester) async {

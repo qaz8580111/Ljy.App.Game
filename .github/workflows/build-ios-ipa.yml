@@ -43,7 +43,7 @@ jobs:
 
           raw = os.environ.pop('IOS_BUILD_CONFIG_JSON', '')
           if not raw.strip():
-              raise SystemExit('::error::请设置 Actions Secret IOS_BUILD_CONFIG_JSON；没有配置字段时填入 {}')
+              raise SystemExit('::error::请设置 Actions Secret IOS_BUILD_CONFIG_JSON')
           try:
               config = json.loads(raw)
           except ValueError:
@@ -53,6 +53,11 @@ jobs:
               for key, value in config.items()
           ):
               raise SystemExit('::error::IOS_BUILD_CONFIG_JSON 必须是以非空字段名和字符串值组成的 JSON 对象')
+          required_keys = ('API_BASE_URL', 'STATIC_BASE_URL')
+          missing = [key for key in required_keys if not config.get(key, '').strip()]
+          if missing:
+              raise SystemExit(f'::error::IOS_BUILD_CONFIG_JSON 缺少必填字段：{", ".join(missing)}')
+          config = {key: config[key] for key in required_keys}
 
           def run_build(label, command):
               print(label, flush=True)

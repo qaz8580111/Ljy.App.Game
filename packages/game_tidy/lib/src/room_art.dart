@@ -254,6 +254,20 @@ class _PersonalAvatarPainter extends CustomPainter {
   bool shouldRepaint(covariant _PersonalAvatarPainter oldDelegate) => false;
 }
 
+class WearableItemArt extends StatelessWidget {
+  const WearableItemArt({super.key, required this.art});
+
+  final WearableArt art;
+
+  @override
+  Widget build(BuildContext context) => FittedBox(
+    child: CustomPaint(
+      size: const Size(42, 30),
+      painter: _WearablePainter(art, const Offset(19, 14)),
+    ),
+  );
+}
+
 class _WearablePainter extends CustomPainter {
   const _WearablePainter(this.art, this.anchor);
 

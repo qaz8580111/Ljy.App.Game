@@ -34,6 +34,20 @@
 - **按当前窗口适配。** 不以固定设计尺寸撑开窗口，也不因等比缩放留下非设计性的边带。背景可按需要裁切或重排；道具、图标和文字保持比例，关键交互区域不能被裁掉。场景缩放或重新布局后，拖拽位置和命中区域须与画面一致。
 - **接入时逐页验收。** 检查 iPhone 横屏、iPad 横竖屏和窄窗口：开始页与结算页是否利用窗口高度、底部操作是否可达，游玩页是否四边铺满、拖放命中是否正常，以及退出游戏后大厅是否恢复原有布局和系统界面。
 
+## 本地 Web 预览（Chrome）
+
+在仓库根目录运行。仅当项目缺少 `web/` 目录时，先生成 Web 平台文件：
+
+```sh
+flutter create --platforms=web .
+```
+
+日常预览直接运行：
+
+```sh
+flutter run -d chrome
+```
+
 ## 本地检查
 
 ```sh
@@ -48,10 +62,12 @@ flutter test
 
 ### 统一构建配置
 
-- 本地：在仓库根目录自行创建 `config.local.json`，该文件已被 Git 忽略。当前没有配置字段，内容为 `{}`；新增字段统一使用 JSON 对象中的字符串值。需要配置时运行 `flutter run --dart-define-from-file=config.local.json`，本地构建同样传入该参数。
-- CI：在 GitHub 仓库 **Settings → Secrets and variables → Actions → Repository secrets** 新建 `IOS_BUILD_CONFIG_JSON`，值为完整 JSON（当前填 `{}`）。以后每次增删字段，都同步更新本地 JSON 和这个 Secret。工作流缺少 Secret 或格式不合法时会停止构建；临时 JSON 不随 IPA 上传。
+- 本地：仓库根目录的 `config.local.json` 已被 Git 忽略。配置 `API_BASE_URL`（接口域名）和 `STATIC_BASE_URL`（静态资源域名），值均为字符串。运行 `flutter run --dart-define-from-file=config.local.json`，本地构建同样传入该参数。
+- CI：在 GitHub 仓库 **Settings → Secrets and variables → Actions → Repository secrets** 创建或更新 `IOS_BUILD_CONFIG_JSON`，值为与本地配置同结构的完整 JSON。缺少 Secret、JSON 格式不合法或任一必填字段为空时，工作流会停止构建；临时 JSON 不随 IPA 上传。
 - 架构：`本地 JSON / Actions Secret → dart-define → 宿主装配 → 模块所需的接口`。新增字段时由宿主使用 `const String.fromEnvironment('字段名')` 集中读取，有必填字段时同步增加 CI 校验。游戏包不直接读取构建配置。版本号、应用名等构建元数据仍由 `pubspec.yaml` 和 iOS 工程管理。
 - 安全边界：Actions Secret 保护的是 CI 输入，不会让编译进客户端的值保密。接口地址和公开配置可注入；服务端令牌、签名私钥等机密不要放进这份 JSON。
+- 《我会整理》：配置 `API_BASE_URL` 即匿名联网，不需要登录、Cookie、Token 或用户 ID；余额和权益是全体访客共享的服务端状态，不是个人存档。联网模式已接入商品目录、进度、兑换、场景解锁、场景目录、无状态结算（`POST /api/tidy/settle`）与星星流水；服务端不保存单局，客户端本地记录初始物品、任务与完整动作，结算无幂等键且不会自动重试，超时先查进度：余额增加时提示核对且不再重复提交，余额未变或查询失败时需用户确认后再重试。未配置 API 地址时使用独立离线档。商品图片仅从配置的 HTTPS 静态资源域名加载，缓存不保存进度。
+- Chrome 联调：运行 `flutter run -d chrome --dart-define-from-file=config.local.json`，无需额外开关。后端须允许预览来源跨域访问；静态资源域名（`STATIC_BASE_URL`，如 `gm.mnxl.site`）的 `/tidy/` 也须返回 `Access-Control-Allow-Origin`（可用 `*`），否则商品接口有数据但浏览器会拦截取图并显示破图占位。若返回 401，或 GET 仍返回「游戏专用数据库未配置」，检查接口地址、部署版本和网关；兑换或付费解锁若返回 503 并提示初始化共享余额，由后端处理，不需要登录。
 
 ### GitHub Actions：无签名 IPA
 
